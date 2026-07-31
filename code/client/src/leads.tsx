@@ -3,12 +3,12 @@ import { useEffect, useState } from "react";
 import { Lead } from "./types";
 import { LeadRow } from "./lead-row";
 
-export const Leads: React.FC<{ refreshTrigger?: number }> = ({ refreshTrigger = 0 }) => {
+export const Leads: React.FC<{ shouldRefreshOpportunities?: number }> = ({ shouldRefreshOpportunities = 0 }) => {
     const [leads, setLeads] = useState<Lead[]>([]);
 
     useEffect(() => {
         fetchLeads();
-    }, [refreshTrigger]);
+    }, [shouldRefreshOpportunities]);
 
     const fetchLeads = async () => {
         const result = await axios.get("/api/leads");

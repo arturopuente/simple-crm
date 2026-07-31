@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import axios from "axios";
 import { CustomField } from "./types";
 
-export const AddLead: React.FC<{ triggerRefresh?: number }> = ({ triggerRefresh = 0 }) => {
+export const AddLead: React.FC<{ shouldRefreshOpportunities?: number }> = ({ shouldRefreshOpportunities = 0 }) => {
     const [firstName, setFirstName] = useState("");
     const [lastName, setLastName] = useState("");
     const [age, setAge] = useState("");
@@ -15,7 +15,7 @@ export const AddLead: React.FC<{ triggerRefresh?: number }> = ({ triggerRefresh 
 
     useEffect(() => {
         fetchCustomFields();
-    }, [triggerRefresh]);
+    }, [shouldRefreshOpportunities]);
 
     const fetchCustomFields = async () => {
         const result = await axios.get("/api/custom-fields");

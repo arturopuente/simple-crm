@@ -10,10 +10,10 @@ type Page = "home" | "pipeline" | "settings";
 
 export const App: React.FC = () => {
     const [currentPage, setCurrentPage] = useState<Page>("home");
-    const [fieldsRefresh, setFieldsRefresh] = useState(0);
+    const [shouldRefreshOpportunities, setShouldRefreshOpportunities] = useState(0);
 
     const handleFieldsChanged = () => {
-        setFieldsRefresh(prev => prev + 1);
+        setShouldRefreshOpportunities(prev => prev + 1);
     };
 
     const navClass = "px-4 py-2 rounded font-medium transition";
@@ -39,8 +39,8 @@ export const App: React.FC = () => {
 
             {currentPage === "home" && (
                 <>
-                    <Leads refreshTrigger={fieldsRefresh} />
-                    <AddLead triggerRefresh={fieldsRefresh} />
+                    <Leads shouldRefreshOpportunities={shouldRefreshOpportunities} />
+                    <AddLead shouldRefreshOpportunities={shouldRefreshOpportunities} />
                 </>
             )}
 
