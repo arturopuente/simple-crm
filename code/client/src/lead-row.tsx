@@ -15,6 +15,7 @@ export const LeadRow: React.FC<{ lead: Lead; onUpdate: () => void }> = ({ lead, 
     const [error, setError] = useState("");
     const [success, setSuccess] = useState(false);
     const [loading, setLoading] = useState(false);
+    const [isUpdatingOpps, setIsUpdatingOpps] = useState(false);
 
     useEffect(() => {
         if (isEditing) {
@@ -23,10 +24,10 @@ export const LeadRow: React.FC<{ lead: Lead; onUpdate: () => void }> = ({ lead, 
     }, [isEditing]);
 
     useEffect(() => {
-        if (showOpps) {
+        if (showOpps || isUpdatingOpps) {
             fetchOpportunities();
         }
-    }, [showOpps]);
+    }, [showOpps, isUpdatingOpps]);
 
     const fetchCustomFields = async () => {
         const result = await axios.get("/api/custom-fields");
@@ -59,13 +60,6 @@ export const LeadRow: React.FC<{ lead: Lead; onUpdate: () => void }> = ({ lead, 
         }
         setLoading(false);
     };
-
-    const deleteOpportunity = async (oppId: number) => {
-        await axios.delete(`/api/opportunities/${oppId}`);
-        fetchOpportunities();
-    };
-
-    const formatCurrency = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
 
     if (isEditing) {
         return (
@@ -151,22 +145,10 @@ export const LeadRow: React.FC<{ lead: Lead; onUpdate: () => void }> = ({ lead, 
                             ) : (
                                 <div className="space-y-2">
                                     {opportunities.map(opp => (
-                                        <div key={opp.id} className="flex justify-between items-center p-2 bg-white border rounded">
-                                            <div>
-                                                <span className="font-medium">{opp.name || "Unnamed"}</span>
-                                                <span className="text-sm text-gray-600 ml-2">{opp.stage.name}</span>
-                                                <span className="text-sm text-gray-600 ml-2">{formatCurrency(opp.value)}</span>
-                                                <span className="text-sm text-gray-500 ml-2">
-                                                    Expected: {formatCurrency(opp.value * opp.stage.conversionLikelihood)}
-                                                </span>
-                                            </div>
-                                            <button
-                                                onClick={() => deleteOpportunity(opp.id)}
-                                                className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600 text-sm"
-                                            >
-                                                Delete
-                                            </button>
-                                        </div>
+                                        <OpportunityRow
+                                            opportunity={opp}
+                                            setIsUpdatingOpps={setIsUpdatingOpps}
+                                        />
                                     ))}
                                 </div>
                             )}
@@ -174,6 +156,54 @@ export const LeadRow: React.FC<{ lead: Lead; onUpdate: () => void }> = ({ lead, 
                     </td>
                 </tr>
             )}
+        </>
+    );
+};
+
+const OpportunityRow: React.FC<{ opportunity: Opportunity; setIsUpdatingOpps: (x: boolean) => void }> = ({ opportunity, setIsUpdatingOpps }) => {
+    const deleteOpportunity = async (oppId: number) => {
+        const confirmation = window.confirm(
+            "Are you sure you want to delete this opportunity?",
+        );
+        if (confirmation) {
+            await axios.delete(`/api/opportunities/${oppId}`);
+            setIsUpdatingOpps(true);
+        }
+    };
+
+    const formatCurrency = (value: number) =>
+        new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
+            value,
+        );
+
+    return (
+        <>
+            <div
+                key={opportunity.id}
+                className="flex justify-between items-center p-2 bg-white border rounded">
+                <div>
+                    <span className="font-medium">{opportunity.name || "Unnamed"}</span>
+                    <span className="text-sm text-gray-600 ml-2">
+                        {opportunity.stage.name}
+                    </span>
+                    <span className="text-sm text-gray-600 ml-2">
+                        {formatCurrency(opportunity.value)}
+                    </span>
+                    <span className="text-sm text-gray-500 ml-2">
+                        Expected:{" "}
+                        {formatCurrency(
+                            opportunity.value * opportunity.stage.conversionLikelihood,
+                        )}
+                    </span>
+                </div>
+                <div className="space-x-4">
+                    <button
+                        onClick={() => deleteOpportunity(opportunity.id)}
+                        className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600 text-sm">
+                        Delete
+                    </button>
+                </div>
+            </div>
         </>
     );
 };
