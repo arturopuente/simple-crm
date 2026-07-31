@@ -33,6 +33,7 @@ export interface Opportunity {
     name?: string;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     customFields?: Record<string, any>;
+    closeDate?: Date;
 }
 
 export interface AppSetting {
