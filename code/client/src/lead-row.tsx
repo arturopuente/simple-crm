@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Lead, CustomField, Opportunity } from "./types";
+import { OpportunityForm } from "./opportunity-form.tsx";
 import axios from "axios";
 
 export const LeadRow: React.FC<{ lead: Lead; onUpdate: () => void }> = ({ lead, onUpdate }) => {
@@ -161,6 +162,8 @@ export const LeadRow: React.FC<{ lead: Lead; onUpdate: () => void }> = ({ lead, 
 };
 
 const OpportunityRow: React.FC<{ opportunity: Opportunity; setIsUpdatingOpps: (x: boolean) => void }> = ({ opportunity, setIsUpdatingOpps }) => {
+    const [showForm, setShowForm] = useState(false);
+
     const deleteOpportunity = async (oppId: number) => {
         const confirmation = window.confirm(
             "Are you sure you want to delete this opportunity?",
@@ -198,12 +201,18 @@ const OpportunityRow: React.FC<{ opportunity: Opportunity; setIsUpdatingOpps: (x
                 </div>
                 <div className="space-x-4">
                     <button
+                        onClick={() => setShowForm(x => !x)}
+                        className="bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600 text-sm">
+                        {showForm ? "Close form" : "Edit"}
+                    </button>
+                    <button
                         onClick={() => deleteOpportunity(opportunity.id)}
                         className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600 text-sm">
                         Delete
                     </button>
                 </div>
             </div>
+            {showForm && <OpportunityForm opportunity={opportunity} />}
         </>
     );
 };
