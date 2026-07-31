@@ -129,17 +129,17 @@ export const LeadRow: React.FC<{ lead: Lead; onUpdate: () => void }> = ({ lead, 
 
     return (
         <>
-            <tr key={lead.id}>
-                <td>
+            <tr key={lead.id} className="odd:bg-white even:bg-gray-50">
+                <td className="border p-2">
                     <button onClick={() => setIsEditing(true)} className="mr-2">
                         Edit
                     </button>
                     <button onClick={() => setShowOpps(!showOpps)}>{showOpps ? "Hide" : "Show"} Opps</button>
                 </td>
-                <td>{firstName}</td>
-                <td>{lastName}</td>
-                <td>{age}</td>
-                <td>{phoneNumber}</td>
+                <td className="border p-2">{firstName}</td>
+                <td className="border p-2">{lastName}</td>
+                <td className="border p-2">{age}</td>
+                <td className="border p-2">{phoneNumber}</td>
             </tr>
             {showOpps && (
                 <tr>

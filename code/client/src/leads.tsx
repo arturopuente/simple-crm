@@ -18,14 +18,14 @@ export const Leads: React.FC<{ refreshTrigger?: number }> = ({ refreshTrigger = 
     return (
         <div className="w-full">
             <h2 className="text-xl font-bold">Leads</h2>
-            <table className="table-auto w-full">
+            <table className="table-auto w-full border-collapse border border-gray-300">
                 <thead>
-                    <tr>
-                        <th></th>
-                        <th>First Name</th>
-                        <th>Last Name</th>
-                        <th>Age</th>
-                        <th>Phone Number</th>
+                    <tr className="bg-gray-100">
+                        <th className="border p-2 text-left">Options</th>
+                        <th className="border p-2 text-left">First Name</th>
+                        <th className="border p-2 text-left">Last Name</th>
+                        <th className="border p-2 text-left">Age</th>
+                        <th className="border p-2 text-left">Phone Number</th>
                     </tr>
                 </thead>
                 <tbody>
