@@ -21,11 +21,11 @@ export const Leads: React.FC<{ refreshTrigger?: number }> = ({ refreshTrigger = 
             <table className="table-auto w-full border-collapse border border-gray-300">
                 <thead>
                     <tr className="bg-gray-100">
-                        <th className="border p-2 text-left">Options</th>
                         <th className="border p-2 text-left">First Name</th>
                         <th className="border p-2 text-left">Last Name</th>
-                        <th className="border p-2 text-left">Age</th>
-                        <th className="border p-2 text-left">Phone Number</th>
+                        <th className="border p-2 text-right">Age</th>
+                        <th className="border p-2 text-right">Phone Number</th>
+                        <th className="border p-2 text-left">Options</th>
                     </tr>
                 </thead>
                 <tbody>
