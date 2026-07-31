@@ -10,7 +10,7 @@ const lastNames = ["Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "
 
 const dealNames = ["Enterprise Deal", "Mid-Market Contract", "SMB Package", "Consulting Services", "Software License", "Support Plan", "Integration Project", "Custom Development"];
 const industries = ["Healthcare", "Finance", "Retail", "Manufacturing", "Tech"];
-const regionValues = ["NA", "EMEA", "APAC", "na", "North America", ""];
+const regionValues = ["NA", "EMEA", "APAC", ""];
 
 export async function seedDatabase({ clearFirst = false }: { clearFirst?: boolean } = {}) {
     const connection = AppDataSource;
@@ -89,11 +89,8 @@ export async function seedDatabase({ clearFirst = false }: { clearFirst?: boolea
             opp.value = Math.floor(Math.random() * 95000) + 5000;
             opp.name = dealNames[Math.floor(Math.random() * dealNames.length)];
             const region = regionValues[Math.floor(Math.random() * regionValues.length)];
-            const rawHeadcount = Math.floor(Math.random() * 500) + 10;
-            opp.customFields = {
-                region,
-                headcount: oppCount % 2 === 0 ? rawHeadcount : String(rawHeadcount),
-            };
+            const headcount = Math.floor(Math.random() * 500) + 10;
+            opp.customFields = { region, headcount };
             const likelihood =
                 opp.stage.status === "won" ? 1.0 : opp.stage.status === "lost" ? 0.0 : opp.stage.conversionLikelihood;
             opp.expectedValue = opp.value * likelihood;
