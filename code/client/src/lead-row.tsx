@@ -72,7 +72,7 @@ export const LeadRow: React.FC<{ lead: Lead; onUpdate: () => void }> = ({ lead, 
             <tr>
                 <td colSpan={6}>
                     <form onSubmit={handleSubmit} className="space-y-4 p-4 rounded bg-gray-100 w-96">
-                        <h2 className="text-xl font-fold">Edit</h2>
+                        <h2 className="text-xl font-bold">Edit</h2>
                         {error && <p className="text-red-500">{error}</p>}
                         {success && <p className="text-green-500">Lead updated successfully</p>}
                         <input

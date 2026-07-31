@@ -50,7 +50,7 @@ export const AddLead: React.FC<{ triggerRefresh?: number }> = ({ triggerRefresh 
 
     return (
         <form onSubmit={handleSubmit} className="space-y-4 p-4 rounded bg-gray-100 w-96">
-            <h2 className="text-xl font-fold">Add Lead</h2>
+            <h2 className="text-xl font-bold">Add Lead</h2>
             {error && <p className="text-red-500">{error}</p>}
             {success && <p className="text-green-500">Lead added successfully</p>}
             <input

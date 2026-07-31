@@ -17,7 +17,7 @@ export const Leads: React.FC<{ refreshTrigger?: number }> = ({ refreshTrigger = 
 
     return (
         <div className="w-full">
-            <h2 className="text-xl font-fold">Leads</h2>
+            <h2 className="text-xl font-bold">Leads</h2>
             <table className="table-auto w-full">
                 <thead>
                     <tr>
