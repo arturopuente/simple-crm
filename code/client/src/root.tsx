@@ -46,6 +46,9 @@ export default function Root() {
                         <NavLink to="/pipeline" className={navLinkClass}>
                             Pipeline
                         </NavLink>
+                        <NavLink to="/reports" className={navLinkClass}>
+                            Reports
+                        </NavLink>
                         <NavLink to="/settings" className={navLinkClass}>
                             Settings
                         </NavLink>

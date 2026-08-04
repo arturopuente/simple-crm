@@ -1,6 +1,9 @@
-import { format, isValid, parseISO, startOfDay } from "date-fns";
+import { format, isValid, parse, parseISO, startOfDay } from "date-fns";
 
 export const formatCurrency = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
+
+/** Renders a delta with an explicit sign so a gain never reads as a loss, e.g. "+$1,200". */
+export const formatDelta = (value: number) => `${value > 0 ? "+" : value < 0 ? "-" : ""}${formatCurrency(Math.abs(value))}`;
 
 /**
  * Start/close dates are calendar days, not instants, but they reach us two ways:
@@ -29,6 +32,20 @@ export const formatDate = (value?: string | Date | null) => {
 export const toDateInputValue = (value?: string | Date | null) => {
     const date = toCalendarDate(value);
     return date ? format(date, "yyyy-MM-dd") : "";
+};
+
+/**
+ * The `yyyy-MM` bucket a close date belongs to. Read in **UTC** on purpose: the
+ * schema parks these dates at UTC midnight and the monthly report buckets them the
+ * same way, so reading them locally would shunt the 1st of a month into the previous one.
+ */
+export const toMonthKey = (value?: Date | null) =>
+    value && isValid(value) ? `${value.getUTCFullYear()}-${String(value.getUTCMonth() + 1).padStart(2, "0")}` : null;
+
+/** Turns a `yyyy-MM` month key into a readable label, e.g. "Aug 2026". */
+export const formatMonth = (month: string) => {
+    const parsed = parse(month, "yyyy-MM", new Date());
+    return isValid(parsed) ? format(parsed, "MMM yyyy") : month;
 };
 
 /** An opportunity is "past" once its close date is before today. Undated ones never are. */

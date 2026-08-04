@@ -1,19 +1,34 @@
 import axios from "axios";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     appSettingSchema,
     customFieldSchema,
     leadSchema,
+    monthlyReportSchema,
     opportunitySchema,
     pipelineReportSchema,
     stageSchema,
+    statusReportSchema,
 } from "@simple-crm/shared";
-import type { AppSetting, CustomField, Lead, Opportunity, PipelineReport, Stage } from "./types";
+import type {
+    AppSetting,
+    CustomField,
+    Lead,
+    MonthlyReport,
+    MonthlyStats,
+    Opportunity,
+    OpportunityStatusFilter,
+    PipelineReport,
+    Stage,
+    StatusReport,
+} from "./types";
 
 /**
  * Query keys are grouped by resource so a mutation can invalidate a whole resource
- * with one call. Anything derived from opportunities also lives under `pipeline`,
- * which is why saving an opportunity invalidates both.
+ * with one call. Anything derived from opportunities also lives under `pipeline`
+ * or `reports`, which is why saving an opportunity invalidates all of them. The
+ * report keys are parameterised, but they all sit under the `reports` prefix so a
+ * single invalidation still catches every window and page.
  */
 export const queryKeys = {
     leads: ["leads"] as const,
@@ -22,6 +37,9 @@ export const queryKeys = {
     opportunities: ["opportunities"] as const,
     pipeline: ["pipeline"] as const,
     settings: ["settings"] as const,
+    reports: ["reports"] as const,
+    monthlyReport: (monthsBack: number, monthsForward: number) => ["reports", "monthly", monthsBack, monthsForward] as const,
+    statusReport: (status: OpportunityStatusFilter, limit: number) => ["reports", "status", status, limit] as const,
 };
 
 /** Every response goes through its schema, which also turns date strings into Dates. */
@@ -60,6 +78,30 @@ export const usePipeline = () =>
         queryFn: () => get("/api/pipeline", data => pipelineReportSchema.parse(data)),
     });
 
+/**
+ * The month-by-month pipeline, ascending. The window is a query parameter rather
+ * than something we slice client-side because the server also computes the
+ * month-over-month deltas, which depend on where the window starts.
+ */
+export const useMonthlyReport = (monthsBack: number, monthsForward: number) =>
+    useQuery({
+        queryKey: queryKeys.monthlyReport(monthsBack, monthsForward),
+        queryFn: () =>
+            get(`/api/reports/monthly?monthsBack=${monthsBack}&monthsForward=${monthsForward}`, data => monthlyReportSchema.parse(data)),
+    });
+
+/**
+ * One bucket of out-of-window opportunities. `limit` only pages the row list — the
+ * report's totals always cover the whole bucket — and `placeholderData` keeps the
+ * rows already on screen while a bigger page loads instead of blanking the section.
+ */
+export const useStatusReport = (status: OpportunityStatusFilter, limit: number) =>
+    useQuery({
+        queryKey: queryKeys.statusReport(status, limit),
+        queryFn: () => get(`/api/reports?status=${status}&limit=${limit}`, data => statusReportSchema.parse(data)),
+        placeholderData: keepPreviousData,
+    });
+
 export const useSettings = () =>
     useQuery({
         queryKey: queryKeys.settings,
@@ -85,7 +127,7 @@ export const useSaveOpportunity = () =>
     useInvalidating(
         ({ id, body }: { id?: number; body: unknown }) =>
             id ? axios.put(`/api/opportunities/${id}`, body) : axios.post("/api/opportunities", body),
-        [queryKeys.opportunities, queryKeys.pipeline, queryKeys.stages],
+        [queryKeys.opportunities, queryKeys.pipeline, queryKeys.stages, queryKeys.reports],
     );
 
 export const useDeleteOpportunity = () =>
@@ -93,6 +135,7 @@ export const useDeleteOpportunity = () =>
         queryKeys.opportunities,
         queryKeys.pipeline,
         queryKeys.stages,
+        queryKeys.reports,
     ]);
 
 export const useSaveCustomField = () =>
@@ -104,11 +147,11 @@ export const useDeleteCustomField = () =>
 export const useSaveStage = () =>
     useInvalidating(
         ({ id, body }: { id?: number; body: unknown }) => (id ? axios.put(`/api/stages/${id}`, body) : axios.post("/api/stages", body)),
-        [queryKeys.stages, queryKeys.pipeline],
+        [queryKeys.stages, queryKeys.pipeline, queryKeys.reports],
     );
 
 export const useDeleteStage = () =>
-    useInvalidating((id: number) => axios.delete(`/api/stages/${id}`), [queryKeys.stages, queryKeys.pipeline]);
+    useInvalidating((id: number) => axios.delete(`/api/stages/${id}`), [queryKeys.stages, queryKeys.pipeline, queryKeys.reports]);
 
 /** Changing a likelihood setting recomputes stage expected values server-side. */
 export const useSaveSetting = () =>
@@ -116,6 +159,18 @@ export const useSaveSetting = () =>
         queryKeys.settings,
         queryKeys.stages,
         queryKeys.pipeline,
+        queryKeys.reports,
     ]);
 
-export type { AppSetting, CustomField, Lead, Opportunity, PipelineReport, Stage };
+export type {
+    AppSetting,
+    CustomField,
+    Lead,
+    MonthlyReport,
+    MonthlyStats,
+    Opportunity,
+    OpportunityStatusFilter,
+    PipelineReport,
+    Stage,
+    StatusReport,
+};

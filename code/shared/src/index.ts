@@ -138,6 +138,49 @@ export const pipelineReportSchema = z.object({
     ),
 });
 
+/**
+ * One calendar month of the pipeline, bucketed by an opportunity's `closeDate`.
+ * The deltas are precomputed server-side so every consumer reads the same numbers:
+ * `deltaExpectedVsTotal` is expected minus booked value within the month, and the
+ * `...VsPreviousMonth` pair compares against the month before it in the same range
+ * (both 0 for the first month, which has nothing to compare against).
+ */
+export const monthlyStatsSchema = z.object({
+    /** Calendar month as `yyyy-MM`, e.g. "2026-08". */
+    month: z.string().regex(/^\d{4}-\d{2}$/),
+    totalValue: z.number(),
+    expectedValue: z.number(),
+    deltaExpectedVsTotal: z.number(),
+    deltaTotalVsPreviousMonth: z.number(),
+    deltaExpectedVsPreviousMonth: z.number(),
+    count: z.number().int(),
+});
+
+export const monthlyReportSchema = z.object({ months: z.array(monthlyStatsSchema) });
+
+/**
+ * The three buckets of opportunities that fall outside the forward-looking months.
+ * They are mutually exclusive: `closed` is decided by stage status, and the other
+ * two only ever contain opportunities in a pending stage.
+ */
+export const opportunityStatusFilterSchema = z.enum(["undated", "past", "closed"]);
+
+/**
+ * A slice of one bucket. The totals cover *every* matching opportunity, while
+ * `opportunities` holds only the first `limit` of them — so the headline figures
+ * stay stable as the caller pages through with "view more".
+ */
+export const statusReportSchema = z.object({
+    status: opportunityStatusFilterSchema,
+    limit: z.number().int(),
+    total: z.number().int(),
+    totalValue: z.number(),
+    expectedValue: z.number(),
+    deltaExpectedVsTotal: z.number(),
+    hasMore: z.boolean(),
+    opportunities: z.array(opportunitySchema),
+});
+
 export type Lead = z.infer<typeof leadSchema>;
 export type LeadInput = z.infer<typeof leadInputSchema>;
 export type Stage = z.infer<typeof stageSchema>;
@@ -150,6 +193,10 @@ export type CustomField = z.infer<typeof customFieldSchema>;
 export type CustomFieldInput = z.infer<typeof customFieldInputSchema>;
 export type AppSetting = z.infer<typeof appSettingSchema>;
 export type PipelineReport = z.infer<typeof pipelineReportSchema>;
+export type MonthlyStats = z.infer<typeof monthlyStatsSchema>;
+export type MonthlyReport = z.infer<typeof monthlyReportSchema>;
+export type OpportunityStatusFilter = z.infer<typeof opportunityStatusFilterSchema>;
+export type StatusReport = z.infer<typeof statusReportSchema>;
 
 /** Flattens a ZodError into one human-readable line, e.g. "closeDate: ...". */
 export const formatZodError = (error: z.ZodError): string =>
