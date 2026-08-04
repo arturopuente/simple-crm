@@ -9,7 +9,9 @@
         "build": "react-router typegen && tsc -b && react-router build",
         "preview": "vite preview",
         "typecheck": "react-router typegen && tsc -b",
-        "lint": "eslint ."
+        "lint": "eslint .",
+        "test": "vitest run",
+        "test:watch": "vitest"
     },
     "dependencies": {
         "@simple-crm/shared": "*",
@@ -40,6 +42,7 @@
         "tailwindcss": "^4.0.0",
         "typescript": "^5.7.0",
         "typescript-eslint": "^8.18.0",
-        "vite": "^6.0.0"
+        "vite": "^6.0.0",
+        "vitest": "^4.1.10"
     }
 }
