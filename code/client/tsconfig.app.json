@@ -6,6 +6,7 @@
         "useDefineForClassFields": true,
         "lib": ["ES2022", "DOM", "DOM.Iterable"],
         "module": "ESNext",
+        "types": ["node", "vite/client"],
         "skipLibCheck": true,
 
         /* Bundler mode */
@@ -17,11 +18,14 @@
         "noEmit": true,
         "jsx": "react-jsx",
 
+        /* react-router typegen writes route types into .react-router/types */
+        "rootDirs": [".", "./.react-router/types"],
+
         /* Linting */
         "strict": true,
         "noUnusedLocals": true,
         "noUnusedParameters": true,
         "noFallthroughCasesInSwitch": true
     },
-    "include": ["src"]
+    "include": ["src", ".react-router/types/**/*"]
 }

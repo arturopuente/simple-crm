@@ -2,7 +2,7 @@ import axios from "axios";
 import { useEffect, useState } from "react";
 import { CustomField } from "./types";
 
-export const ManageFields: React.FC<{ onFieldsChanged: () => void }> = ({ onFieldsChanged }) => {
+export const ManageFields: React.FC = () => {
     const [fields, setFields] = useState<CustomField[]>([]);
     const [newFieldName, setNewFieldName] = useState("");
     const [newFieldLabel, setNewFieldLabel] = useState("");
@@ -34,16 +34,15 @@ export const ManageFields: React.FC<{ onFieldsChanged: () => void }> = ({ onFiel
             setNewFieldEntity("lead");
             setNewFieldType("text");
             fetchFields();
-            onFieldsChanged();
         } catch (error) {
             alert("Failed to add field. Field name might already exist.");
         }
     };
 
-    const deleteField = async (id: number) => {
-        await axios.delete(`/api/custom-fields/${id}`);
+    const deleteField = async (field: CustomField) => {
+        if (!window.confirm(`Delete the "${field.label}" custom field? This cannot be undone.`)) return;
+        await axios.delete(`/api/custom-fields/${field.id}`);
         fetchFields();
-        onFieldsChanged();
     };
 
     return (
@@ -63,7 +62,7 @@ export const ManageFields: React.FC<{ onFieldsChanged: () => void }> = ({ onFiel
                                     <span className="text-gray-400 text-xs ml-2">[{field.entity || "lead"} · {field.type || "text"}]</span>
                                 </div>
                                 <button
-                                    onClick={() => deleteField(field.id)}
+                                    onClick={() => deleteField(field)}
                                     className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600"
                                 >
                                     Delete
