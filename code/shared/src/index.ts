@@ -192,6 +192,26 @@ export const monthlyReportSchema = z.object({
  */
 export const opportunityStatusFilterSchema = z.enum(["undated", "past", "closed"]);
 
+/** The bucket an opportunity falls into when its custom field has no usable value. */
+export const UNGROUPED_KEY = "Unset";
+
+/**
+ * Derives the group an opportunity belongs to for a custom field. Custom field
+ * values are free-form JSON, so anything missing, blank or non-scalar collapses
+ * into one explicit bucket rather than inventing a group per stray value. Shared
+ * so the server's month buckets and the client's table sections agree exactly —
+ * two copies of this rule would drift the moment either side got a new edge case.
+ */
+export const customFieldGroupKey = (
+    customFields: Record<string, unknown> | null | undefined,
+    field: string,
+): string => {
+    const raw = customFields?.[field];
+    if (raw === undefined || raw === null || typeof raw === "object") return UNGROUPED_KEY;
+    const key = String(raw).trim();
+    return key === "" ? UNGROUPED_KEY : key;
+};
+
 /**
  * A slice of one bucket. The totals cover *every* matching opportunity, while
  * `opportunities` holds only the first `limit` of them — so the headline figures

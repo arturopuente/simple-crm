@@ -7,7 +7,11 @@ import type { MonthlyStats, Opportunity } from "./types";
  * it. The rows are filtered out of the full opportunity list by the caller rather
  * than fetched per month, so opening six months costs one request, not six.
  */
-export const MonthlySection: React.FC<{ stats: MonthlyStats; opportunities: Opportunity[] }> = ({ stats, opportunities }) => (
+export const MonthlySection: React.FC<{ stats: MonthlyStats; opportunities: Opportunity[]; groupBy?: string }> = ({
+    stats,
+    opportunities,
+    groupBy,
+}) => (
     <section className="space-y-3">
         <div className="flex items-baseline justify-between">
             <h3 className="text-lg font-bold">{formatMonth(stats.month)}</h3>
@@ -24,6 +28,6 @@ export const MonthlySection: React.FC<{ stats: MonthlyStats; opportunities: Oppo
             <DeltaCard label="Expected vs prev. month" value={stats.deltaExpectedVsPreviousMonth} />
         </div>
 
-        <OpportunityList opportunities={opportunities} emptyMessage="No opportunities closing this month" />
+        <OpportunityList opportunities={opportunities} emptyMessage="No opportunities closing this month" groupBy={groupBy} />
     </section>
 );

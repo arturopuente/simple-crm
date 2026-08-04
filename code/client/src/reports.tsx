@@ -67,7 +67,7 @@ export const Reports: React.FC = () => {
             {groupableFields.length > 0 && (
                 <div className="flex items-center gap-2">
                     <label htmlFor="groupBy" className="text-sm font-medium whitespace-nowrap">
-                        Split the forecast by
+                        Split by
                     </label>
                     <select
                         id="groupBy"
@@ -76,7 +76,7 @@ export const Reports: React.FC = () => {
                         // Not `inputClass`: its `w-full` would stretch the control across the page.
                         className="p-2 border border-gray-300 rounded bg-white"
                     >
-                        <option value="">Expected vs at risk</option>
+                        <option value="">No split</option>
                         {groupableFields.map(field => (
                             <option key={field.id} value={field.name}>
                                 {field.label}
@@ -124,15 +124,35 @@ export const Reports: React.FC = () => {
                     upcoming.data?.months
                         .slice(1)
                         .map(stats => (
-                            <MonthlySection key={stats.month} stats={stats} opportunities={byMonth.get(stats.month) ?? []} />
+                            <MonthlySection
+                                key={stats.month}
+                                stats={stats}
+                                opportunities={byMonth.get(stats.month) ?? []}
+                                groupBy={groupBy || undefined}
+                            />
                         ))
                 )}
             </Section>
 
             <Section title="Everything else">
-                <StatusSection status="undated" title="Undated opportunities" description="Still open, with no close date set." />
-                <StatusSection status="past" title="Past opportunities" description="Still open, but their close date has already gone by." />
-                <StatusSection status="closed" title="Closed opportunities" description="Won or lost, decided by their stage." />
+                <StatusSection
+                    status="undated"
+                    title="Undated opportunities"
+                    description="Still open, with no close date set."
+                    groupBy={groupBy || undefined}
+                />
+                <StatusSection
+                    status="past"
+                    title="Past opportunities"
+                    description="Still open, but their close date has already gone by."
+                    groupBy={groupBy || undefined}
+                />
+                <StatusSection
+                    status="closed"
+                    title="Closed opportunities"
+                    description="Won or lost, decided by their stage."
+                    groupBy={groupBy || undefined}
+                />
             </Section>
         </div>
     );

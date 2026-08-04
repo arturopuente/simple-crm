@@ -1,4 +1,9 @@
-import { opportunityStatusFilterSchema, type OpportunityStatusFilter } from "@simple-crm/shared";
+import {
+    UNGROUPED_KEY,
+    customFieldGroupKey,
+    opportunityStatusFilterSchema,
+    type OpportunityStatusFilter,
+} from "@simple-crm/shared";
 import { EntityManager, SelectQueryBuilder } from "typeorm";
 import { z } from "zod";
 import { CustomField } from "../../entity/CustomField";
@@ -193,9 +198,6 @@ export interface StatusReport {
 
 const MAX_MONTHS = 36;
 
-/** The bucket an opportunity falls into when its custom field has no usable value. */
-export const UNGROUPED_KEY = "Unset";
-
 /**
  * An absent query param and an empty one (`?limit=`) both mean "use the default".
  * The fallback has to be substituted inside the preprocess rather than with a
@@ -243,19 +245,6 @@ const monthKeyOf = (monthIndex: number): string => {
 const utcToday = (now: Date = new Date()): string => now.toISOString().slice(0, 10);
 
 /**
- * Reads an opportunity's value for a custom field as a group key. Custom field
- * values are free-form JSON, so anything missing, blank or non-scalar collapses
- * into one explicit bucket rather than inventing a series per stray value.
- */
-const groupKeyOf = (opportunity: Opportunity, field: string): string => {
-    const raw = opportunity.customFields?.[field];
-    if (raw === undefined || raw === null) return UNGROUPED_KEY;
-    if (typeof raw === "object") return UNGROUPED_KEY;
-    const key = String(raw).trim();
-    return key === "" ? UNGROUPED_KEY : key;
-};
-
-/**
  * Confirms the requested field is really a custom field defined for opportunities,
  * so a typo comes back as a 400 rather than silently grouping everything as unset.
  */
@@ -299,7 +288,7 @@ export const monthlyReport = async (manager: EntityManager, query: unknown = {})
         bucket.count += 1;
 
         if (groupBy) {
-            const key = groupKeyOf(opportunity, groupBy);
+            const key = customFieldGroupKey(opportunity.customFields, groupBy);
             groupKeys.add(key);
             const group = bucket.groups.get(key) ?? { key, totalValue: 0, expectedValue: 0, count: 0 };
             group.totalValue += opportunity.value;

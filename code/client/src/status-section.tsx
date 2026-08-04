@@ -13,11 +13,12 @@ const INITIAL_LIMIT = 10;
  * totals, which cover every matching opportunity rather than just the loaded page, so
  * paging through the rows never moves them.
  */
-export const StatusSection: React.FC<{ status: OpportunityStatusFilter; title: string; description: string }> = ({
-    status,
-    title,
-    description,
-}) => {
+export const StatusSection: React.FC<{
+    status: OpportunityStatusFilter;
+    title: string;
+    description: string;
+    groupBy?: string;
+}> = ({ status, title, description, groupBy }) => {
     const [limit, setLimit] = useState(INITIAL_LIMIT);
     const { data: report, isPending, isFetching, error } = useStatusReport(status, limit);
 
@@ -42,7 +43,11 @@ export const StatusSection: React.FC<{ status: OpportunityStatusFilter; title: s
                             <StatCard label="Opportunities" value={`${report.total}`} />
                         </div>
 
-                        <OpportunityList opportunities={report.opportunities} emptyMessage={`No ${title.toLowerCase()}`} />
+                        <OpportunityList
+                            opportunities={report.opportunities}
+                            emptyMessage={`No ${title.toLowerCase()}`}
+                            groupBy={groupBy}
+                        />
 
                         <div className="flex items-center gap-3">
                             {report.hasMore && (

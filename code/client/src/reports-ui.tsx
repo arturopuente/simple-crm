@@ -1,8 +1,10 @@
+import { UNGROUPED_KEY, customFieldGroupKey } from "@simple-crm/shared";
 import { useState } from "react";
+import { useCustomFields } from "./api";
 import { formatCurrency, formatDate, formatDelta } from "./format";
 import { expectedValueOf, opportunityHeat } from "./opportunity-heat";
 import { OpportunityForm } from "./opportunity-form";
-import type { Opportunity } from "./types";
+import type { CustomField, Opportunity } from "./types";
 import { buttonSecondary } from "./ui";
 
 const cellClass = "border border-gray-200 p-2";
@@ -88,16 +90,126 @@ const OpportunityDetail: React.FC<{ opportunity: Opportunity }> = ({ opportunity
     );
 };
 
+/** Renders one custom field value, using the field's declared type for alignment. */
+const customFieldValue = (opportunity: Opportunity, field: CustomField): string => {
+    const raw = opportunity.customFields?.[field.name];
+    if (raw === undefined || raw === null || raw === "") return "—";
+    if (field.type === "number") {
+        const amount = Number(raw);
+        // Seed data stores some numeric fields as strings; show whatever is there
+        // rather than "NaN" when a value does not parse.
+        return Number.isFinite(amount) ? amount.toLocaleString("en-US") : String(raw);
+    }
+    return String(raw);
+};
+
+/**
+ * Splits rows into the same buckets the monthly report uses, ordered largest
+ * first with the catch-all bucket last, so the table and the chart tell the same
+ * story about where the pipeline sits.
+ */
+const groupRows = (opportunities: Opportunity[], field: string) => {
+    const buckets = new Map<string, Opportunity[]>();
+    for (const opportunity of opportunities) {
+        const key = customFieldGroupKey(opportunity.customFields, field);
+        const bucket = buckets.get(key);
+        if (bucket) bucket.push(opportunity);
+        else buckets.set(key, [opportunity]);
+    }
+
+    return [...buckets.entries()]
+        .map(([key, rows]) => ({
+            key,
+            rows,
+            totalValue: rows.reduce((total, row) => total + row.value, 0),
+        }))
+        .sort((a, b) => {
+            if (a.key === UNGROUPED_KEY) return 1;
+            if (b.key === UNGROUPED_KEY) return -1;
+            return b.totalValue - a.totalValue || a.key.localeCompare(b.key);
+        });
+};
+
 /**
  * The opportunity table shared by every report section. Edit swaps the row for the
  * existing `OpportunityForm`; View expands a read-only detail panel. Only one row is
  * open at a time in either mode, which keeps long sections from turning into a wall.
+ *
+ * Opportunity custom fields become columns, and `groupBy` splits the rows into
+ * labelled sections with a subtotal — the same split the forecast chart uses.
  */
-export const OpportunityList: React.FC<{ opportunities: Opportunity[]; emptyMessage: string }> = ({ opportunities, emptyMessage }) => {
+export const OpportunityList: React.FC<{
+    opportunities: Opportunity[];
+    emptyMessage: string;
+    groupBy?: string;
+}> = ({ opportunities, emptyMessage, groupBy }) => {
     const [editingId, setEditingId] = useState<number | null>(null);
     const [viewingId, setViewingId] = useState<number | null>(null);
+    // Cached by React Query, so every section on the page shares one request.
+    const { data: customFields = [] } = useCustomFields("opportunity");
 
     if (opportunities.length === 0) return <p className="text-gray-500">{emptyMessage}</p>;
+
+    const columnCount = 8 + customFields.length;
+    const groups = groupBy ? groupRows(opportunities, groupBy) : null;
+    const groupLabel = customFields.find(field => field.name === groupBy)?.label ?? groupBy;
+
+    const renderRow = (opp: Opportunity) =>
+        editingId === opp.id ? (
+            <tr key={opp.id}>
+                <td colSpan={columnCount} className={cellClass}>
+                    <OpportunityForm
+                        mode="edit"
+                        leadId={opp.lead.id}
+                        opportunity={opp}
+                        onSaved={() => setEditingId(null)}
+                        onCancel={() => setEditingId(null)}
+                    />
+                </td>
+            </tr>
+        ) : (
+            <tr key={opp.id} className="bg-white align-top">
+                <td className={cellClass}>
+                    {opp.name || "Unnamed"}
+                    {viewingId === opp.id && (
+                        <div className="mt-2">
+                            <OpportunityDetail opportunity={opp} />
+                        </div>
+                    )}
+                </td>
+                <td className={cellClass}>
+                    {opp.lead.firstName} {opp.lead.lastName}
+                </td>
+                <td className={cellClass}>{opp.stage.name}</td>
+                <td className={cellClass}>
+                    <HeatBadge opportunity={opp} />
+                </td>
+                {customFields.map(field => (
+                    <td key={field.id} className={`${cellClass} ${field.type === "number" ? "text-right font-mono" : ""}`}>
+                        {customFieldValue(opp, field)}
+                    </td>
+                ))}
+                <td className={`${cellClass} text-right font-mono`}>{formatCurrency(opp.value)}</td>
+                <td className={`${cellClass} text-right font-mono`}>{formatCurrency(expectedValueOf(opp))}</td>
+                <td className={cellClass}>{formatDate(opp.closeDate)}</td>
+                <td className={`${cellClass} text-right whitespace-nowrap`}>
+                    <div className="flex gap-2 justify-end">
+                        <button
+                            onClick={() => {
+                                setViewingId(null);
+                                setEditingId(opp.id);
+                            }}
+                            className={buttonSecondary}
+                        >
+                            Edit
+                        </button>
+                        <button onClick={() => setViewingId(viewingId === opp.id ? null : opp.id)} className={buttonSecondary}>
+                            {viewingId === opp.id ? "Hide" : "View"}
+                        </button>
+                    </div>
+                </td>
+            </tr>
+        );
 
     return (
         <table className="table-auto w-full border-collapse">
@@ -107,66 +219,36 @@ export const OpportunityList: React.FC<{ opportunities: Opportunity[]; emptyMess
                     <th className={cellClass}>Lead</th>
                     <th className={cellClass}>Stage</th>
                     <th className={cellClass}>Status</th>
+                    {customFields.map(field => (
+                        <th key={field.id} className={`${cellClass} ${field.type === "number" ? "text-right" : ""}`}>
+                            {field.label}
+                        </th>
+                    ))}
                     <th className={`${cellClass} text-right`}>Value</th>
                     <th className={`${cellClass} text-right`}>Expected</th>
                     <th className={cellClass}>Close Date</th>
                     <th className={`${cellClass} text-right`}>Actions</th>
                 </tr>
             </thead>
-            <tbody>
-                {opportunities.map(opp =>
-                    editingId === opp.id ? (
-                        <tr key={opp.id}>
-                            <td colSpan={8} className={cellClass}>
-                                <OpportunityForm
-                                    mode="edit"
-                                    leadId={opp.lead.id}
-                                    opportunity={opp}
-                                    onSaved={() => setEditingId(null)}
-                                    onCancel={() => setEditingId(null)}
-                                />
-                            </td>
+            {groups ? (
+                groups.map(group => (
+                    <tbody key={group.key}>
+                        <tr className="bg-gray-100">
+                            <th colSpan={columnCount} className={`${cellClass} text-left font-medium`}>
+                                <span className="text-gray-600">{groupLabel}:</span> {group.key}
+                                <span className="text-gray-600 font-normal">
+                                    {" — "}
+                                    {group.rows.length} {group.rows.length === 1 ? "opportunity" : "opportunities"} ·{" "}
+                                    {formatCurrency(group.totalValue)}
+                                </span>
+                            </th>
                         </tr>
-                    ) : (
-                        <tr key={opp.id} className="bg-white align-top">
-                            <td className={cellClass}>
-                                {opp.name || "Unnamed"}
-                                {viewingId === opp.id && (
-                                    <div className="mt-2">
-                                        <OpportunityDetail opportunity={opp} />
-                                    </div>
-                                )}
-                            </td>
-                            <td className={cellClass}>
-                                {opp.lead.firstName} {opp.lead.lastName}
-                            </td>
-                            <td className={cellClass}>{opp.stage.name}</td>
-                            <td className={cellClass}>
-                                <HeatBadge opportunity={opp} />
-                            </td>
-                            <td className={`${cellClass} text-right font-mono`}>{formatCurrency(opp.value)}</td>
-                            <td className={`${cellClass} text-right font-mono`}>{formatCurrency(expectedValueOf(opp))}</td>
-                            <td className={cellClass}>{formatDate(opp.closeDate)}</td>
-                            <td className={`${cellClass} text-right whitespace-nowrap`}>
-                                <div className="flex gap-2 justify-end">
-                                    <button
-                                        onClick={() => {
-                                            setViewingId(null);
-                                            setEditingId(opp.id);
-                                        }}
-                                        className={buttonSecondary}
-                                    >
-                                        Edit
-                                    </button>
-                                    <button onClick={() => setViewingId(viewingId === opp.id ? null : opp.id)} className={buttonSecondary}>
-                                        {viewingId === opp.id ? "Hide" : "View"}
-                                    </button>
-                                </div>
-                            </td>
-                        </tr>
-                    ),
-                )}
-            </tbody>
+                        {group.rows.map(renderRow)}
+                    </tbody>
+                ))
+            ) : (
+                <tbody>{opportunities.map(renderRow)}</tbody>
+            )}
         </table>
     );
 };
