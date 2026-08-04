@@ -5,6 +5,18 @@ import { Stage } from "./entity/Stage";
 import { Opportunity } from "./entity/Opportunity";
 import { AppSetting } from "./entity/AppSetting";
 import { seedDatabase } from "./seed";
+import { parseBody } from "./validate";
+import {
+    appSettingInputSchema,
+    customFieldInputSchema,
+    formatZodError,
+    leadInputSchema,
+    opportunityDateRangeSchema,
+    opportunityInputSchema,
+    opportunityUpdateSchema,
+    stageInputSchema,
+    stageUpdateSchema,
+} from "@simple-crm/shared";
 import * as express from "express";
 
 const run = async () => {
@@ -20,16 +32,19 @@ const run = async () => {
     });
 
     app.put("/settings/:key", async (req, res) => {
+        const body = parseBody(appSettingInputSchema, req.body, res);
+        if (!body) return;
+
         const setting = await AppDataSource.manager.getRepository(AppSetting).findOne({ where: { key: req.params.key } });
         if (!setting) {
             const created = new AppSetting();
             created.key = req.params.key;
-            created.value = req.body.value;
+            created.value = body.value;
             await AppDataSource.manager.getRepository(AppSetting).save(created);
             res.json(created);
             return;
         }
-        setting.value = req.body.value;
+        setting.value = body.value;
         await AppDataSource.manager.getRepository(AppSetting).save(setting);
 
         if (setting.key === "wonStageLikelihood" || setting.key === "lostStageLikelihood") {
@@ -55,11 +70,14 @@ const run = async () => {
     });
 
     app.post("/custom-fields", async (req, res) => {
+        const body = parseBody(customFieldInputSchema, req.body, res);
+        if (!body) return;
+
         const field = new CustomField();
-        field.name = req.body.name;
-        field.label = req.body.label;
-        if (req.body.entity) field.entity = req.body.entity;
-        if (req.body.type) field.type = req.body.type;
+        field.name = body.name;
+        field.label = body.label;
+        field.entity = body.entity;
+        field.type = body.type;
         try {
             await AppDataSource.manager.getRepository(CustomField).save(field);
             res.json(field);
@@ -80,25 +98,35 @@ const run = async () => {
     });
 
     app.post("/leads", async (req, res) => {
+        const body = parseBody(leadInputSchema, req.body, res);
+        if (!body) return;
+
         const lead = new Lead();
-        lead.firstName = req.body.firstName;
-        lead.lastName = req.body.lastName;
-        lead.age = req.body.age;
-        lead.phoneNumber = req.body.phoneNumber;
-        lead.customFields = req.body.customFields || {};
+        lead.firstName = body.firstName;
+        lead.lastName = body.lastName;
+        lead.age = body.age;
+        lead.phoneNumber = body.phoneNumber;
+        lead.customFields = body.customFields;
         await AppDataSource.manager.getRepository(Lead).save(lead);
         res.json(lead);
     });
 
     app.put("/leads/:id", async (req, res) => {
+        const body = parseBody(leadInputSchema, req.body, res);
+        if (!body) return;
+
         const lead = await AppDataSource.manager
             .getRepository(Lead)
             .findOne({ where: { id: parseInt(req.params.id) } });
-        lead.firstName = req.body.firstName;
-        lead.lastName = req.body.lastName;
-        lead.age = req.body.age;
-        lead.phoneNumber = req.body.phoneNumber;
-        lead.customFields = req.body.customFields || {};
+        if (!lead) {
+            res.status(404).json({ error: "Lead not found" });
+            return;
+        }
+        lead.firstName = body.firstName;
+        lead.lastName = body.lastName;
+        lead.age = body.age;
+        lead.phoneNumber = body.phoneNumber;
+        lead.customFields = body.customFields;
         await AppDataSource.manager.getRepository(Lead).save(lead);
         res.json(lead);
     });
@@ -110,10 +138,13 @@ const run = async () => {
     });
 
     app.post("/stages", async (req, res) => {
+        const body = parseBody(stageInputSchema, req.body, res);
+        if (!body) return;
+
         const stage = new Stage();
-        stage.name = req.body.name;
-        stage.status = req.body.status;
-        stage.conversionLikelihood = req.body.conversionLikelihood;
+        stage.name = body.name;
+        stage.status = body.status;
+        stage.conversionLikelihood = body.conversionLikelihood;
         const maxOrder = await AppDataSource.manager
             .getRepository(Stage)
             .createQueryBuilder("stage")
@@ -125,11 +156,18 @@ const run = async () => {
     });
 
     app.put("/stages/:id", async (req, res) => {
+        const body = parseBody(stageUpdateSchema, req.body, res);
+        if (!body) return;
+
         const stage = await AppDataSource.manager.getRepository(Stage).findOne({ where: { id: parseInt(req.params.id) } });
-        stage.name = req.body.name;
-        stage.status = req.body.status;
-        stage.conversionLikelihood = req.body.conversionLikelihood;
-        if (req.body.order !== undefined) stage.order = req.body.order;
+        if (!stage) {
+            res.status(404).json({ error: "Stage not found" });
+            return;
+        }
+        stage.name = body.name;
+        stage.status = body.status;
+        stage.conversionLikelihood = body.conversionLikelihood;
+        if (body.order !== undefined) stage.order = body.order;
         await AppDataSource.manager.getRepository(Stage).save(stage);
         res.json(stage);
     });
@@ -146,22 +184,34 @@ const run = async () => {
     });
 
     app.post("/opportunities", async (req, res) => {
+        const body = parseBody(opportunityInputSchema, req.body, res);
+        if (!body) return;
+
         const settings = await AppDataSource.manager.getRepository(AppSetting).find();
         const minValue = parseFloat(settings.find(s => s.key === "minimumOpportunityValue")?.value ?? "0");
         const wonLikelihood = parseFloat(settings.find(s => s.key === "wonStageLikelihood")?.value ?? "1");
         const lostLikelihood = parseFloat(settings.find(s => s.key === "lostStageLikelihood")?.value ?? "0");
 
-        if (req.body.value < minValue) {
+        if (body.value < minValue) {
             res.status(400).json({ error: `Value must be at least ${minValue}` });
             return;
         }
 
+        const lead = await AppDataSource.manager.getRepository(Lead).findOne({ where: { id: body.leadId } });
+        const stage = await AppDataSource.manager.getRepository(Stage).findOne({ where: { id: body.stageId } });
+        if (!lead || !stage) {
+            res.status(400).json({ error: !lead ? "Lead not found" : "Stage not found" });
+            return;
+        }
+
         const opp = new Opportunity();
-        opp.lead = await AppDataSource.manager.getRepository(Lead).findOne({ where: { id: req.body.leadId } });
-        opp.stage = await AppDataSource.manager.getRepository(Stage).findOne({ where: { id: req.body.stageId } });
-        opp.value = req.body.value;
-        opp.name = req.body.name;
-        opp.customFields = req.body.customFields || {};
+        opp.lead = lead;
+        opp.stage = stage;
+        opp.value = body.value;
+        opp.name = body.name ?? null;
+        opp.startDate = body.startDate;
+        opp.closeDate = body.closeDate;
+        opp.customFields = body.customFields;
         const likelihood =
             opp.stage.status === "won" ? wonLikelihood : opp.stage.status === "lost" ? lostLikelihood : opp.stage.conversionLikelihood;
         opp.expectedValue = opp.value * likelihood;
@@ -174,24 +224,51 @@ const run = async () => {
     });
 
     app.put("/opportunities/:id", async (req, res) => {
+        const body = parseBody(opportunityUpdateSchema, req.body, res);
+        if (!body) return;
+
         const settings = await AppDataSource.manager.getRepository(AppSetting).find();
         const minValue = parseFloat(settings.find(s => s.key === "minimumOpportunityValue")?.value ?? "0");
         const wonLikelihood = parseFloat(settings.find(s => s.key === "wonStageLikelihood")?.value ?? "1");
         const lostLikelihood = parseFloat(settings.find(s => s.key === "lostStageLikelihood")?.value ?? "0");
 
         const opp = await AppDataSource.manager.getRepository(Opportunity).findOne({ where: { id: parseInt(req.params.id) } });
+        if (!opp) {
+            res.status(404).json({ error: "Opportunity not found" });
+            return;
+        }
         const oldExpectedValue = opp.expectedValue || 0;
         const oldStage = opp.stage;
-        if (req.body.stageId) opp.stage = await AppDataSource.manager.getRepository(Stage).findOne({ where: { id: req.body.stageId } });
-        if (req.body.value !== undefined) {
-            if (req.body.value < minValue) {
+        if (body.stageId !== undefined) {
+            const stage = await AppDataSource.manager.getRepository(Stage).findOne({ where: { id: body.stageId } });
+            if (!stage) {
+                res.status(400).json({ error: "Stage not found" });
+                return;
+            }
+            opp.stage = stage;
+        }
+        if (body.value !== undefined) {
+            if (body.value < minValue) {
                 res.status(400).json({ error: `Value must be at least ${minValue}` });
                 return;
             }
-            opp.value = req.body.value;
+            opp.value = body.value;
         }
-        if (req.body.name !== undefined) opp.name = req.body.name;
-        if (req.body.customFields) opp.customFields = req.body.customFields;
+        if (body.name !== undefined) opp.name = body.name ?? null;
+        if (body.customFields !== undefined) opp.customFields = body.customFields;
+
+        // The partial body can't be checked on its own — validate the dates as merged.
+        const dates = opportunityDateRangeSchema.safeParse({
+            startDate: body.startDate !== undefined ? body.startDate : opp.startDate,
+            closeDate: body.closeDate !== undefined ? body.closeDate : opp.closeDate,
+        });
+        if (!dates.success) {
+            res.status(400).json({ error: formatZodError(dates.error) });
+            return;
+        }
+        opp.startDate = dates.data.startDate;
+        opp.closeDate = dates.data.closeDate;
+
         const likelihood =
             opp.stage.status === "won" ? wonLikelihood : opp.stage.status === "lost" ? lostLikelihood : opp.stage.conversionLikelihood;
         opp.expectedValue = opp.value * likelihood;

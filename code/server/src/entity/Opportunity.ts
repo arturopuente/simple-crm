@@ -22,6 +22,12 @@ export class Opportunity {
     @Column({ nullable: true })
     name: string;
 
+    @Column("date", { nullable: true })
+    startDate: Date | null;
+
+    @Column("date", { nullable: true })
+    closeDate: Date | null;
+
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     @Column("simple-json", { nullable: true })
     customFields: Record<string, any> = {};

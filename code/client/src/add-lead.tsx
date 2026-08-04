@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
 import { CustomField } from "./types";
+import { formatZodError, leadInputSchema } from "@simple-crm/shared";
 
 export const AddLead: React.FC<{ triggerRefresh?: number }> = ({ triggerRefresh = 0 }) => {
     const [firstName, setFirstName] = useState("");
@@ -24,16 +25,23 @@ export const AddLead: React.FC<{ triggerRefresh?: number }> = ({ triggerRefresh 
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        setLoading(true);
         setError("");
+
+        const parsed = leadInputSchema.safeParse({
+            firstName,
+            lastName,
+            age,
+            phoneNumber,
+            customFields: customFieldValues,
+        });
+        if (!parsed.success) {
+            setError(formatZodError(parsed.error));
+            return;
+        }
+
+        setLoading(true);
         try {
-            await axios.post("/api/leads", {
-                firstName,
-                lastName,
-                age,
-                phoneNumber,
-                customFields: customFieldValues,
-            });
+            await axios.post("/api/leads", parsed.data);
             setSuccess(true);
             setFirstName("");
             setLastName("");

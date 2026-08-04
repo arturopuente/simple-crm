@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Lead, CustomField, Opportunity } from "./types";
+import { formatZodError, leadInputSchema, opportunitySchema } from "@simple-crm/shared";
 import axios from "axios";
 
 export const LeadRow: React.FC<{ lead: Lead; onUpdate: () => void }> = ({ lead, onUpdate }) => {
@@ -35,21 +36,34 @@ export const LeadRow: React.FC<{ lead: Lead; onUpdate: () => void }> = ({ lead, 
 
     const fetchOpportunities = async () => {
         const result = await axios.get("/api/opportunities");
-        setOpportunities(result.data.filter((opp: Opportunity) => opp.lead.id === lead.id));
+        // Parsing turns the JSON date strings into real Dates.
+        const parsed = opportunitySchema.array().safeParse(result.data);
+        if (!parsed.success) {
+            setError(formatZodError(parsed.error));
+            return;
+        }
+        setOpportunities(parsed.data.filter(opp => opp.lead.id === lead.id));
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        setLoading(true);
         setError("");
+
+        const parsed = leadInputSchema.safeParse({
+            firstName,
+            lastName,
+            age,
+            phoneNumber,
+            customFields: customFieldValues,
+        });
+        if (!parsed.success) {
+            setError(formatZodError(parsed.error));
+            return;
+        }
+
+        setLoading(true);
         try {
-            await axios.put(`/api/leads/${lead.id}`, {
-                firstName,
-                lastName,
-                age,
-                phoneNumber,
-                customFields: customFieldValues,
-            });
+            await axios.put(`/api/leads/${lead.id}`, parsed.data);
             setSuccess(true);
             setIsEditing(false);
             onUpdate();
@@ -158,6 +172,9 @@ export const LeadRow: React.FC<{ lead: Lead; onUpdate: () => void }> = ({ lead, 
                                                 <span className="text-sm text-gray-600 ml-2">{formatCurrency(opp.value)}</span>
                                                 <span className="text-sm text-gray-500 ml-2">
                                                     Expected: {formatCurrency(opp.value * opp.stage.conversionLikelihood)}
+                                                </span>
+                                                <span className="text-sm text-gray-500 ml-2">
+                                                    {opp.closeDate ? `Closes ${opp.closeDate.toLocaleDateString()}` : "No close date"}
                                                 </span>
                                             </div>
                                             <button

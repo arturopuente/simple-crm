@@ -40,4 +40,8 @@ Open http://localhost:5173 in your browser.
 code/
   client/   React + Vite frontend
   server/   Express + TypeORM API
+  shared/   zod schemas + types shared by client and server
 ```
+
+`code/shared` is compiled (CJS for the server, ESM for the client) before either
+package runs — `npm install` and `npm run dev` both do it for you.

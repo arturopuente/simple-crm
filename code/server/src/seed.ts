@@ -10,7 +10,29 @@ const lastNames = ["Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "
 
 const dealNames = ["Enterprise Deal", "Mid-Market Contract", "SMB Package", "Consulting Services", "Software License", "Support Plan", "Integration Project", "Custom Development"];
 const industries = ["Healthcare", "Finance", "Retail", "Manufacturing", "Tech"];
-const regionValues = ["NA", "EMEA", "APAC", "na", "North America", ""];
+const regionValues = ["NA", "EMEA", "APAC"];
+
+const MONTHS_BACK = 12;
+const MONTHS_FORWARD = 12;
+
+/** A date `months` from today, where a fractional month is a fraction of 30 days. */
+const monthsFromNow = (months: number) => {
+    const date = new Date();
+    date.setMonth(date.getMonth() + Math.trunc(months));
+    date.setDate(date.getDate() + Math.round((months % 1) * 30));
+    date.setHours(0, 0, 0, 0);
+    return date;
+};
+
+const monthsBefore = (date: Date, months: number) => {
+    const result = new Date(date);
+    result.setMonth(result.getMonth() - months);
+    return result;
+};
+
+/** Spread close dates evenly over the window instead of clustering them randomly. */
+const closeDateForIndex = (index: number, total: number) =>
+    monthsFromNow(-MONTHS_BACK + ((MONTHS_FORWARD + MONTHS_BACK) * index) / Math.max(total - 1, 1));
 
 export async function seedDatabase({ clearFirst = false }: { clearFirst?: boolean } = {}) {
     const connection = AppDataSource;
@@ -79,27 +101,46 @@ export async function seedDatabase({ clearFirst = false }: { clearFirst?: boolea
 
     console.log(`✓ Created ${leads.length} leads`);
 
+    // 3-4 opportunities per lead, one entry per opportunity we are about to create.
+    const plannedOpportunities = leads.flatMap(lead =>
+        Array.from({ length: Math.floor(Math.random() * 2) + 3 }, () => lead),
+    );
+
+    // Shuffled date slots, so the spread of close dates doesn't track lead order.
+    const dateSlots = plannedOpportunities.map((_, index) => index);
+    for (let i = dateSlots.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [dateSlots[i], dateSlots[j]] = [dateSlots[j], dateSlots[i]];
+    }
+
     let oppCount = 0;
-    for (const lead of leads) {
-        const numOpps = Math.floor(Math.random() * 3) + 1;
-        for (let i = 0; i < numOpps; i++) {
-            const opp = new Opportunity();
-            opp.lead = lead;
-            opp.stage = stages[Math.floor(Math.random() * stages.length)];
-            opp.value = Math.floor(Math.random() * 95000) + 5000;
-            opp.name = dealNames[Math.floor(Math.random() * dealNames.length)];
-            const region = regionValues[Math.floor(Math.random() * regionValues.length)];
-            const rawHeadcount = Math.floor(Math.random() * 500) + 10;
-            opp.customFields = {
-                region,
-                headcount: oppCount % 2 === 0 ? rawHeadcount : String(rawHeadcount),
-            };
-            const likelihood =
-                opp.stage.status === "won" ? 1.0 : opp.stage.status === "lost" ? 0.0 : opp.stage.conversionLikelihood;
-            opp.expectedValue = opp.value * likelihood;
-            await connection.manager.getRepository(Opportunity).save(opp);
-            oppCount++;
-        }
+    for (const lead of plannedOpportunities) {
+        const opp = new Opportunity();
+        opp.lead = lead;
+        opp.stage = stages[Math.floor(Math.random() * stages.length)];
+        opp.value = Math.floor(Math.random() * 95000) + 5000;
+        opp.name = dealNames[Math.floor(Math.random() * dealNames.length)];
+
+        // 1 in 5 opportunities has no close date yet.
+        const closeDate =
+            oppCount % 5 === 0
+                ? null
+                : closeDateForIndex(dateSlots[oppCount], plannedOpportunities.length);
+        const leadTimeMonths = Math.floor(Math.random() * 6) + 1;
+        opp.closeDate = closeDate;
+        opp.startDate = closeDate
+            ? monthsBefore(closeDate, leadTimeMonths)
+            : monthsFromNow(-leadTimeMonths);
+
+        opp.customFields = {
+            region: regionValues[Math.floor(Math.random() * regionValues.length)],
+            headcount: Math.floor(Math.random() * 500) + 10,
+        };
+        const likelihood =
+            opp.stage.status === "won" ? 1.0 : opp.stage.status === "lost" ? 0.0 : opp.stage.conversionLikelihood;
+        opp.expectedValue = opp.value * likelihood;
+        await connection.manager.getRepository(Opportunity).save(opp);
+        oppCount++;
     }
 
     console.log(`✓ Created ${oppCount} opportunities`);

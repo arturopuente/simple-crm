@@ -1,0 +1,29 @@
+{
+    "name": "@simple-crm/shared",
+    "version": "0.1.0",
+    "private": true,
+    "description": "Shared zod schemas and types used by both the SimpleCRM client and server.",
+    "main": "./dist/cjs/index.js",
+    "types": "./dist/cjs/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./dist/cjs/index.d.ts",
+            "import": "./dist/esm/index.js",
+            "require": "./dist/cjs/index.js"
+        }
+    },
+    "files": [
+        "dist"
+    ],
+    "scripts": {
+        "build": "tsc -p tsconfig.json && tsc -p tsconfig.esm.json && node scripts/finalize-esm.js",
+        "prepare": "npm run build",
+        "typecheck": "tsc -p tsconfig.json --noEmit"
+    },
+    "dependencies": {
+        "zod": "^4.0.0"
+    },
+    "devDependencies": {
+        "typescript": "^5.7.0"
+    }
+}
