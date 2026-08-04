@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
+import { formatZodError, opportunitySchema } from "@simple-crm/shared";
 import { Opportunity } from "./types";
 import { OpportunityForm } from "./opportunity-form";
 import { formatCurrency, formatDate, isPastCloseDate } from "./format";
@@ -12,6 +13,7 @@ export const OpportunitiesTable: React.FC<{ leadId: number }> = ({ leadId }) => 
     const [showPast, setShowPast] = useState(false);
     const [addingOpp, setAddingOpp] = useState(false);
     const [editingOppId, setEditingOppId] = useState<number | null>(null);
+    const [error, setError] = useState("");
 
     useEffect(() => {
         fetchOpportunities();
@@ -19,7 +21,14 @@ export const OpportunitiesTable: React.FC<{ leadId: number }> = ({ leadId }) => 
 
     const fetchOpportunities = async () => {
         const result = await axios.get("/api/opportunities");
-        setOpportunities(result.data.filter((opp: Opportunity) => opp.lead.id === leadId));
+        // Parsing turns the JSON date strings into real Dates.
+        const parsed = opportunitySchema.array().safeParse(result.data);
+        if (!parsed.success) {
+            setError(formatZodError(parsed.error));
+            return;
+        }
+        setError("");
+        setOpportunities(parsed.data.filter(opp => opp.lead.id === leadId));
     };
 
     const deleteOpportunity = async (opp: Opportunity) => {
@@ -37,7 +46,7 @@ export const OpportunitiesTable: React.FC<{ leadId: number }> = ({ leadId }) => 
         if (editingOppId === opp.id) {
             return (
                 <tr key={opp.id}>
-                    <td colSpan={6} className={cellClass}>
+                    <td colSpan={7} className={cellClass}>
                         <OpportunityForm
                             mode="edit"
                             leadId={leadId}
@@ -59,6 +68,7 @@ export const OpportunitiesTable: React.FC<{ leadId: number }> = ({ leadId }) => 
                 <td className={cellClass}>{opp.stage.name}</td>
                 <td className={`${cellClass} text-right font-mono`}>{formatCurrency(opp.value)}</td>
                 <td className={`${cellClass} text-right font-mono`}>{formatCurrency(opp.value * opp.stage.conversionLikelihood)}</td>
+                <td className={cellClass}>{formatDate(opp.startDate)}</td>
                 <td className={cellClass}>{formatDate(opp.closeDate)}</td>
                 <td className={`${cellClass} text-right whitespace-nowrap`}>
                     <div className="flex gap-2 justify-end">
@@ -85,6 +95,8 @@ export const OpportunitiesTable: React.FC<{ leadId: number }> = ({ leadId }) => 
                 )}
             </div>
 
+            {error && <p className="text-red-500">{error}</p>}
+
             {addingOpp && (
                 <OpportunityForm
                     mode="add"
@@ -107,6 +119,7 @@ export const OpportunitiesTable: React.FC<{ leadId: number }> = ({ leadId }) => 
                             <th className={cellClass}>Stage</th>
                             <th className={`${cellClass} text-right`}>Value</th>
                             <th className={`${cellClass} text-right`}>Expected</th>
+                            <th className={cellClass}>Start Date</th>
                             <th className={cellClass}>Close Date</th>
                             <th className={`${cellClass} text-right`}>Actions</th>
                         </tr>
@@ -114,7 +127,7 @@ export const OpportunitiesTable: React.FC<{ leadId: number }> = ({ leadId }) => 
                     <tbody>
                         {visible.length === 0 ? (
                             <tr>
-                                <td colSpan={6} className={`${cellClass} text-gray-500`}>
+                                <td colSpan={7} className={`${cellClass} text-gray-500`}>
                                     No upcoming opportunities
                                 </td>
                             </tr>

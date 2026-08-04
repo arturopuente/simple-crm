@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
+import { formatZodError, leadInputSchema } from "@simple-crm/shared";
 import { CustomField, Lead } from "./types";
 import { buttonPrimary, buttonSecondary, inputClass } from "./ui";
 
@@ -33,14 +34,20 @@ export const LeadForm: React.FC<LeadFormProps> = ({ mode, lead, onSaved, onCance
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        setLoading(true);
         setError("");
-        const payload = { firstName, lastName, age, phoneNumber, customFields: customFieldValues };
+
+        const parsed = leadInputSchema.safeParse({ firstName, lastName, age, phoneNumber, customFields: customFieldValues });
+        if (!parsed.success) {
+            setError(formatZodError(parsed.error));
+            return;
+        }
+
+        setLoading(true);
         try {
             if (mode === "edit" && lead) {
-                await axios.put(`/api/leads/${lead.id}`, payload);
+                await axios.put(`/api/leads/${lead.id}`, parsed.data);
             } else {
-                await axios.post("/api/leads", payload);
+                await axios.post("/api/leads", parsed.data);
                 setFirstName("");
                 setLastName("");
                 setAge("");

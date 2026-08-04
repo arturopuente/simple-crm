@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
+import { formatZodError, opportunityInputSchema, opportunityUpdateSchema } from "@simple-crm/shared";
 import { CustomField, Opportunity, Stage } from "./types";
-import { toDateOnly } from "./format";
+import { toDateInputValue } from "./format";
 import { buttonPrimary, buttonSecondary, inputClass } from "./ui";
 
 type OpportunityFormProps = {
@@ -13,16 +14,19 @@ type OpportunityFormProps = {
     onCancel: () => void;
 };
 
+/** Custom field values are edited as strings; the schema coerces them on the way out. */
+const toEditableValues = (customFields?: Record<string, unknown> | null): Record<string, string> =>
+    Object.fromEntries(Object.entries(customFields ?? {}).map(([key, value]) => [key, value == null ? "" : String(value)]));
+
 export const OpportunityForm: React.FC<OpportunityFormProps> = ({ mode, leadId, opportunity, onSaved, onCancel }) => {
     const [name, setName] = useState(opportunity?.name ?? "");
     const [value, setValue] = useState(opportunity ? `${opportunity.value}` : "");
     const [stageId, setStageId] = useState(opportunity ? `${opportunity.stage.id}` : "");
-    const [closeDate, setCloseDate] = useState(toDateOnly(opportunity?.closeDate));
+    const [startDate, setStartDate] = useState(toDateInputValue(opportunity?.startDate));
+    const [closeDate, setCloseDate] = useState(toDateInputValue(opportunity?.closeDate));
     const [stages, setStages] = useState<Stage[]>([]);
     const [customFields, setCustomFields] = useState<CustomField[]>([]);
-    const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>(() =>
-        Object.fromEntries(Object.entries(opportunity?.customFields ?? {}).map(([key, val]) => [key, val == null ? "" : String(val)])),
-    );
+    const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>(() => toEditableValues(opportunity?.customFields));
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
 
@@ -44,21 +48,31 @@ export const OpportunityForm: React.FC<OpportunityFormProps> = ({ mode, leadId, 
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        setLoading(true);
         setError("");
-        const payload = {
+
+        // The shared schema coerces the string inputs and enforces close >= start.
+        const schema = mode === "edit" ? opportunityUpdateSchema : opportunityInputSchema;
+        const parsed = schema.safeParse({
             leadId,
-            stageId: parseInt(stageId),
-            value: parseFloat(value),
-            name,
-            closeDate: closeDate || null,
+            stageId,
+            value,
+            // The schema rejects an empty string, but an unnamed opportunity is allowed.
+            name: name.trim() || null,
+            startDate,
+            closeDate,
             customFields: customFieldValues,
-        };
+        });
+        if (!parsed.success) {
+            setError(formatZodError(parsed.error));
+            return;
+        }
+
+        setLoading(true);
         try {
             if (mode === "edit" && opportunity) {
-                await axios.put(`/api/opportunities/${opportunity.id}`, payload);
+                await axios.put(`/api/opportunities/${opportunity.id}`, parsed.data);
             } else {
-                await axios.post("/api/opportunities", payload);
+                await axios.post("/api/opportunities", parsed.data);
             }
             onSaved();
         } catch (error) {
@@ -91,9 +105,20 @@ export const OpportunityForm: React.FC<OpportunityFormProps> = ({ mode, leadId, 
                         ))}
                     </select>
                 </label>
+                <div />
+                <label className="block">
+                    <span className="block text-sm font-medium mb-1">Start Date</span>
+                    <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className={inputClass} />
+                </label>
                 <label className="block">
                     <span className="block text-sm font-medium mb-1">Close Date</span>
-                    <input type="date" value={closeDate} onChange={e => setCloseDate(e.target.value)} className={inputClass} />
+                    <input
+                        type="date"
+                        value={closeDate}
+                        min={startDate || undefined}
+                        onChange={e => setCloseDate(e.target.value)}
+                        className={inputClass}
+                    />
                 </label>
                 {customFields.map(field => (
                     <label key={field.id} className="block">
