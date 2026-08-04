@@ -1,41 +1,21 @@
+import { stageUpdateSchema } from "@simple-crm/shared";
 import { DataSource, EntityManager, In } from "typeorm";
 import { Opportunity } from "../../entity/Opportunity";
-import { Stage, StageStatus } from "../../entity/Stage";
+import { Stage } from "../../entity/Stage";
 import { HttpError } from "../../shared/http-error";
 import { expectedValueFor, loadPricingSettings, PricingSettings } from "../../shared/pricing";
+import { parseOrThrow } from "../../shared/validate";
 
-const STAGE_STATUSES: StageStatus[] = ["pending", "won", "lost"];
+/**
+ * Status and likelihood may be omitted on create — they fall back to "pending"
+ * and the configured default conversion likelihood.
+ */
+const createStageSchema = stageUpdateSchema.partial({ status: true, conversionLikelihood: true });
 
-export interface CreateStageInput {
-    name: string;
-    status?: StageStatus;
-    conversionLikelihood?: number;
-    order?: number;
-}
-
-export interface UpdateStageInput {
-    name?: string;
-    status?: StageStatus;
-    conversionLikelihood?: number;
-    order?: number;
-}
+/** Every field optional: an update patches only what it is given. */
+const updateStageSchema = stageUpdateSchema.partial();
 
 const unique = (ids: number[]) => [...new Set(ids.filter(id => id !== undefined && id !== null))];
-
-const assertStatus = (status: unknown): StageStatus => {
-    if (!STAGE_STATUSES.includes(status as StageStatus)) {
-        throw HttpError.badRequest(`status must be one of ${STAGE_STATUSES.join(", ")}`);
-    }
-    return status as StageStatus;
-};
-
-const assertLikelihood = (likelihood: unknown): number => {
-    const value = Number(likelihood);
-    if (!Number.isFinite(value) || value < 0 || value > 1) {
-        throw HttpError.badRequest("conversionLikelihood must be a number between 0 and 1");
-    }
-    return value;
-};
 
 export const listStages = (manager: EntityManager): Promise<Stage[]> =>
     manager.find(Stage, { order: { order: "ASC" } });
@@ -106,21 +86,20 @@ export const recalculateAllStages = async (
     );
 };
 
-export const createStage = async (dataSource: DataSource, input: CreateStageInput): Promise<Stage> =>
+export const createStage = async (dataSource: DataSource, input: unknown): Promise<Stage> =>
     dataSource.transaction(async manager => {
-        if (!input.name) throw HttpError.badRequest("name is required");
+        const body = parseOrThrow(createStageSchema, input);
         const settings = await loadPricingSettings(manager);
 
         const stage = new Stage();
-        stage.name = input.name;
-        stage.status = assertStatus(input.status ?? "pending");
-        stage.conversionLikelihood = assertLikelihood(
-            input.conversionLikelihood ?? settings.defaultStageConversionLikelihood,
-        );
+        stage.name = body.name;
+        stage.status = body.status ?? "pending";
+        stage.conversionLikelihood =
+            body.conversionLikelihood ?? settings.defaultStageConversionLikelihood;
         stage.expectedValue = 0;
 
-        if (input.order !== undefined) {
-            stage.order = input.order;
+        if (body.order !== undefined) {
+            stage.order = body.order;
         } else {
             const maxOrder = await manager
                 .createQueryBuilder(Stage, "stage")
@@ -136,20 +115,17 @@ export const createStage = async (dataSource: DataSource, input: CreateStageInpu
  * Updates a stage and re-derives every opportunity sitting in it, so a changed
  * conversion percentage or status can never leave stale expected values behind.
  */
-export const updateStage = async (
-    dataSource: DataSource,
-    id: number,
-    input: UpdateStageInput,
-): Promise<Stage> =>
+export const updateStage = async (dataSource: DataSource, id: number, input: unknown): Promise<Stage> =>
     dataSource.transaction(async manager => {
+        const body = parseOrThrow(updateStageSchema, input);
         const stage = await findStageOrFail(manager, id);
 
-        if (input.name !== undefined) stage.name = input.name;
-        if (input.status !== undefined) stage.status = assertStatus(input.status);
-        if (input.conversionLikelihood !== undefined) {
-            stage.conversionLikelihood = assertLikelihood(input.conversionLikelihood);
+        if (body.name !== undefined) stage.name = body.name;
+        if (body.status !== undefined) stage.status = body.status;
+        if (body.conversionLikelihood !== undefined) {
+            stage.conversionLikelihood = body.conversionLikelihood;
         }
-        if (input.order !== undefined) stage.order = input.order;
+        if (body.order !== undefined) stage.order = body.order;
 
         await manager.save(stage);
         const [recalculated] = await recalculateStages(manager, [stage.id]);

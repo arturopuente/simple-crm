@@ -16,7 +16,7 @@ export const settingsRouter = (dataSource: DataSource): Router => {
     router.put(
         "/:key",
         asyncHandler(async (req, res) => {
-            res.json(await upsertSetting(dataSource, String(req.params.key), req.body?.value));
+            res.json(await upsertSetting(dataSource, String(req.params.key), req.body));
         }),
     );
 

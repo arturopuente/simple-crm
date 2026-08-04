@@ -31,7 +31,7 @@ describe("settings service", () => {
         const won = await makeStage(dataSource, { status: "won", conversionLikelihood: 1 });
         await createOpportunity(dataSource, { leadId: lead.id, stageId: won.id, value: 10_000 });
 
-        await upsertSetting(dataSource, SETTING_KEYS.wonStageLikelihood, "0.9");
+        await upsertSetting(dataSource, SETTING_KEYS.wonStageLikelihood, { value: "0.9" });
 
         const opportunity = await dataSource.manager.findOneOrFail(Opportunity, { where: {} });
         expect(opportunity.expectedValue).toBe(9_000);
@@ -46,7 +46,7 @@ describe("settings service", () => {
         const lost = await makeStage(dataSource, { status: "lost", conversionLikelihood: 0 });
         await createOpportunity(dataSource, { leadId: lead.id, stageId: lost.id, value: 10_000 });
 
-        await upsertSetting(dataSource, SETTING_KEYS.lostStageLikelihood, "0.1");
+        await upsertSetting(dataSource, SETTING_KEYS.lostStageLikelihood, { value: "0.1" });
 
         const stage = await dataSource.manager.findOneOrFail(Stage, { where: { id: lost.id } });
         expect(stage.expectedValue).toBe(1_000);
@@ -58,7 +58,7 @@ describe("settings service", () => {
         const pending = await makeStage(dataSource, { conversionLikelihood: 0.5 });
         await createOpportunity(dataSource, { leadId: lead.id, stageId: pending.id, value: 10_000 });
 
-        await upsertSetting(dataSource, SETTING_KEYS.wonStageLikelihood, "0.25");
+        await upsertSetting(dataSource, SETTING_KEYS.wonStageLikelihood, { value: "0.25" });
 
         const stage = await dataSource.manager.findOneOrFail(Stage, { where: { id: pending.id } });
         expect(stage.expectedValue).toBe(5_000);
@@ -66,7 +66,7 @@ describe("settings service", () => {
     });
 
     it("creates a setting that does not exist yet", async () => {
-        const setting = await upsertSetting(dataSource, "someNewKey", "hello");
+        const setting = await upsertSetting(dataSource, "someNewKey", { value: "hello" });
 
         expect(setting).toMatchObject({ key: "someNewKey", value: "hello" });
         expect(await dataSource.manager.findOneOrFail(AppSetting, { where: { key: "someNewKey" } })).toMatchObject(
@@ -79,15 +79,15 @@ describe("settings service", () => {
         const won = await makeStage(dataSource, { status: "won" });
         await createOpportunity(dataSource, { leadId: lead.id, stageId: won.id, value: 10_000 });
 
-        await upsertSetting(dataSource, SETTING_KEYS.minimumOpportunityValue, "2000");
+        await upsertSetting(dataSource, SETTING_KEYS.minimumOpportunityValue, { value: "2000" });
 
         const stage = await dataSource.manager.findOneOrFail(Stage, { where: { id: won.id } });
         expect(stage.expectedValue).toBe(10_000);
         await expectPipelineConsistent(dataSource);
     });
 
-    it("rejects a missing value without writing the setting", async () => {
-        await expect(upsertSetting(dataSource, "brandNew", undefined)).rejects.toMatchObject({ status: 400 });
+    it("rejects a body with no value without writing the setting", async () => {
+        await expect(upsertSetting(dataSource, "brandNew", {})).rejects.toMatchObject({ status: 400 });
         expect(await dataSource.manager.findOne(AppSetting, { where: { key: "brandNew" } })).toBeNull();
     });
 });

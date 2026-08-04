@@ -1,7 +1,9 @@
+import { appSettingInputSchema } from "@simple-crm/shared";
 import { DataSource, EntityManager } from "typeorm";
 import { AppSetting } from "../../entity/AppSetting";
 import { HttpError } from "../../shared/http-error";
 import { loadPricingSettings, PRICING_SETTING_KEYS } from "../../shared/pricing";
+import { parseOrThrow } from "../../shared/validate";
 import { recalculateAllStages } from "../stages/stages.service";
 
 export const listSettings = (manager: EntityManager): Promise<AppSetting[]> => manager.find(AppSetting);
@@ -14,15 +16,15 @@ export const listSettings = (manager: EntityManager): Promise<AppSetting[]> => m
 export const upsertSetting = async (
     dataSource: DataSource,
     key: string,
-    value: unknown,
+    input: unknown,
 ): Promise<AppSetting> =>
     dataSource.transaction(async manager => {
         if (!key) throw HttpError.badRequest("key is required");
-        if (value === undefined || value === null) throw HttpError.badRequest("value is required");
+        const body = parseOrThrow(appSettingInputSchema, input);
 
         const setting = (await manager.findOne(AppSetting, { where: { key } })) ?? new AppSetting();
         setting.key = key;
-        setting.value = String(value);
+        setting.value = body.value;
         await manager.save(setting);
 
         if (PRICING_SETTING_KEYS.includes(key)) {

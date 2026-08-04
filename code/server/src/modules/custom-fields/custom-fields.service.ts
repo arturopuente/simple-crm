@@ -1,31 +1,26 @@
+import { customFieldInputSchema } from "@simple-crm/shared";
 import { DataSource, EntityManager } from "typeorm";
 import { CustomField } from "../../entity/CustomField";
 import { HttpError } from "../../shared/http-error";
-
-export interface CustomFieldInput {
-    name?: string;
-    label?: string;
-    entity?: string;
-    type?: string;
-}
+import { parseOrThrow } from "../../shared/validate";
 
 export const listCustomFields = (manager: EntityManager): Promise<CustomField[]> =>
     manager.find(CustomField, { order: { id: "ASC" } });
 
 export const createCustomField = async (
     dataSource: DataSource,
-    input: CustomFieldInput,
+    input: unknown,
 ): Promise<CustomField> => {
-    if (!input.name || !input.label) throw HttpError.badRequest("name and label are required");
+    const body = parseOrThrow(customFieldInputSchema, input);
 
-    const existing = await dataSource.manager.findOne(CustomField, { where: { name: input.name } });
+    const existing = await dataSource.manager.findOne(CustomField, { where: { name: body.name } });
     if (existing) throw HttpError.badRequest("Field name already exists");
 
     const field = new CustomField();
-    field.name = input.name;
-    field.label = input.label;
-    if (input.entity) field.entity = input.entity;
-    if (input.type) field.type = input.type;
+    field.name = body.name;
+    field.label = body.label;
+    field.entity = body.entity;
+    field.type = body.type;
 
     try {
         return await dataSource.manager.save(field);

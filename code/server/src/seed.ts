@@ -18,18 +18,21 @@ const regionValues = ["NA", "EMEA", "APAC"];
 const MONTHS_BACK = 12;
 const MONTHS_FORWARD = 12;
 
-/** A date `months` from today, where a fractional month is a fraction of 30 days. */
+/**
+ * A date `months` from today, where a fractional month is a fraction of 30 days.
+ * Built in UTC so it round-trips through the date-only columns unchanged.
+ */
 const monthsFromNow = (months: number) => {
     const date = new Date();
-    date.setMonth(date.getMonth() + Math.trunc(months));
-    date.setDate(date.getDate() + Math.round((months % 1) * 30));
-    date.setHours(0, 0, 0, 0);
+    date.setUTCHours(0, 0, 0, 0);
+    date.setUTCMonth(date.getUTCMonth() + Math.trunc(months));
+    date.setUTCDate(date.getUTCDate() + Math.round((months % 1) * 30));
     return date;
 };
 
 const monthsBefore = (date: Date, months: number) => {
     const result = new Date(date);
-    result.setMonth(result.getMonth() - months);
+    result.setUTCMonth(result.getUTCMonth() - months);
     return result;
 };
 

@@ -180,4 +180,168 @@ describe("opportunities service", () => {
             await expect(deleteOpportunity(dataSource, 999)).resolves.toEqual({ success: true });
         });
     });
+    describe("start and close dates", () => {
+        const setup = async () => {
+            const lead = await makeLead(dataSource);
+            const stage = await makeStage(dataSource, { conversionLikelihood: 0.5 });
+            return { lead, stage };
+        };
+
+        it("stores the dates given on create", async () => {
+            const { lead, stage } = await setup();
+
+            const opportunity = await createOpportunity(dataSource, {
+                leadId: lead.id,
+                stageId: stage.id,
+                value: 10_000,
+                startDate: "2026-01-10",
+                closeDate: "2026-03-20",
+            });
+
+            const stored = await dataSource.manager.findOneOrFail(Opportunity, {
+                where: { id: opportunity.id },
+            });
+            expect(stored.startDate?.toISOString()).toBe("2026-01-10T00:00:00.000Z");
+            expect(stored.closeDate?.toISOString()).toBe("2026-03-20T00:00:00.000Z");
+        });
+
+        it("defaults both dates to null when they are absent", async () => {
+            const { lead, stage } = await setup();
+
+            const opportunity = await createOpportunity(dataSource, {
+                leadId: lead.id,
+                stageId: stage.id,
+                value: 10_000,
+            });
+
+            expect(opportunity.startDate).toBeNull();
+            expect(opportunity.closeDate).toBeNull();
+        });
+
+        it("keeps the same calendar day across repeated saves", async () => {
+            const { lead, stage } = await setup();
+            const opportunity = await createOpportunity(dataSource, {
+                leadId: lead.id,
+                stageId: stage.id,
+                value: 10_000,
+                startDate: "2026-05-01",
+                closeDate: "2026-06-01",
+            });
+
+            // Each update rewrites both dates; they must not walk a day per save.
+            for (const value of [11_000, 12_000, 13_000]) {
+                await updateOpportunity(dataSource, opportunity.id, { value });
+            }
+
+            const stored = await dataSource.manager.findOneOrFail(Opportunity, {
+                where: { id: opportunity.id },
+            });
+            expect(stored.startDate?.toISOString()).toBe("2026-05-01T00:00:00.000Z");
+            expect(stored.closeDate?.toISOString()).toBe("2026-06-01T00:00:00.000Z");
+        });
+
+        it("rejects a close date before the start date without writing a row", async () => {
+            const { lead, stage } = await setup();
+
+            await expect(
+                createOpportunity(dataSource, {
+                    leadId: lead.id,
+                    stageId: stage.id,
+                    value: 10_000,
+                    startDate: "2026-05-01",
+                    closeDate: "2026-04-01",
+                }),
+            ).rejects.toMatchObject({ status: 400 });
+
+            expect(await dataSource.manager.count(Opportunity)).toBe(0);
+            expect(await stageTotal(stage.id)).toBe(0);
+        });
+
+        it("checks a partial update against the stored dates, not just the body", async () => {
+            const { lead, stage } = await setup();
+            const opportunity = await createOpportunity(dataSource, {
+                leadId: lead.id,
+                stageId: stage.id,
+                value: 10_000,
+                startDate: "2026-05-01",
+                closeDate: "2026-06-01",
+            });
+
+            // Body alone looks fine — it is only invalid against the stored startDate.
+            await expect(
+                updateOpportunity(dataSource, opportunity.id, { closeDate: "2026-04-01" }),
+            ).rejects.toMatchObject({ status: 400 });
+
+            const stored = await dataSource.manager.findOneOrFail(Opportunity, {
+                where: { id: opportunity.id },
+            });
+            expect(stored.closeDate?.toISOString()).toBe("2026-06-01T00:00:00.000Z");
+        });
+
+        it("rolls back a stage move when the merged dates are invalid", async () => {
+            const { lead, stage } = await setup();
+            const target = await makeStage(dataSource, { conversionLikelihood: 0.9 });
+            const opportunity = await createOpportunity(dataSource, {
+                leadId: lead.id,
+                stageId: stage.id,
+                value: 10_000,
+                startDate: "2026-05-01",
+                closeDate: "2026-06-01",
+            });
+
+            await expect(
+                updateOpportunity(dataSource, opportunity.id, {
+                    stageId: target.id,
+                    startDate: "2026-07-01",
+                }),
+            ).rejects.toMatchObject({ status: 400 });
+
+            const stored = await dataSource.manager.findOneOrFail(Opportunity, {
+                where: { id: opportunity.id },
+            });
+            expect(stored.stage.id).toBe(stage.id);
+            expect(await stageTotal(stage.id)).toBe(5_000);
+            expect(await stageTotal(target.id)).toBe(0);
+            await expectPipelineConsistent(dataSource);
+        });
+
+        it("clears a date when an empty string comes back from a date input", async () => {
+            const { lead, stage } = await setup();
+            const opportunity = await createOpportunity(dataSource, {
+                leadId: lead.id,
+                stageId: stage.id,
+                value: 10_000,
+                startDate: "2026-05-01",
+                closeDate: "2026-06-01",
+            });
+
+            await updateOpportunity(dataSource, opportunity.id, { closeDate: "" });
+
+            const stored = await dataSource.manager.findOneOrFail(Opportunity, {
+                where: { id: opportunity.id },
+            });
+            expect(stored.closeDate).toBeNull();
+            expect(stored.startDate?.toISOString()).toBe("2026-05-01T00:00:00.000Z");
+        });
+    });
+
+    describe("schema validation", () => {
+        it("rejects a missing lead id with the schema message", async () => {
+            const stage = await makeStage(dataSource);
+
+            await expect(
+                createOpportunity(dataSource, { stageId: stage.id, value: 10_000 }),
+            ).rejects.toMatchObject({ status: 400 });
+            expect(await dataSource.manager.count(Opportunity)).toBe(0);
+        });
+
+        it("rejects a negative value before the minimum check runs", async () => {
+            const lead = await makeLead(dataSource);
+            const stage = await makeStage(dataSource);
+
+            await expect(
+                createOpportunity(dataSource, { leadId: lead.id, stageId: stage.id, value: -5 }),
+            ).rejects.toMatchObject({ status: 400, message: expect.stringContaining("value") });
+        });
+    });
 });

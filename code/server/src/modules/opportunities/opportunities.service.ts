@@ -1,26 +1,16 @@
+import {
+    opportunityDateRangeSchema,
+    opportunityInputSchema,
+    opportunityUpdateSchema,
+} from "@simple-crm/shared";
 import { DataSource, EntityManager } from "typeorm";
 import { Lead } from "../../entity/Lead";
 import { Opportunity } from "../../entity/Opportunity";
 import { Stage } from "../../entity/Stage";
 import { HttpError } from "../../shared/http-error";
 import { expectedValueFor, loadPricingSettings, PricingSettings } from "../../shared/pricing";
+import { parseOrThrow } from "../../shared/validate";
 import { refreshStageTotals } from "../stages/stages.service";
-
-export interface CreateOpportunityInput {
-    leadId: number;
-    stageId: number;
-    value: number;
-    name?: string;
-    customFields?: Record<string, unknown>;
-}
-
-export interface UpdateOpportunityInput {
-    leadId?: number;
-    stageId?: number;
-    value?: number;
-    name?: string;
-    customFields?: Record<string, unknown>;
-}
 
 export const listOpportunities = (manager: EntityManager): Promise<Opportunity[]> =>
     manager.find(Opportunity, { order: { id: "ASC" } });
@@ -31,13 +21,15 @@ export const findOpportunityOrFail = async (manager: EntityManager, id: number):
     return opportunity;
 };
 
-const assertValue = (value: unknown, settings: PricingSettings): number => {
-    const parsed = Number(value);
-    if (!Number.isFinite(parsed)) throw HttpError.badRequest("value must be a number");
-    if (parsed < settings.minimumOpportunityValue) {
+/**
+ * The shared schema already rejects non-positive values; this is the separately
+ * configurable floor from app settings.
+ */
+const assertAboveMinimum = (value: number, settings: PricingSettings): number => {
+    if (value < settings.minimumOpportunityValue) {
         throw HttpError.badRequest(`Value must be at least ${settings.minimumOpportunityValue}`);
     }
-    return parsed;
+    return value;
 };
 
 const findLeadOrFail = async (manager: EntityManager, id: number): Promise<Lead> => {
@@ -56,19 +48,19 @@ const resolveStage = async (manager: EntityManager, id: number): Promise<Stage> 
  * Creates an opportunity and refreshes its stage total in one transaction, so a
  * rejected opportunity can never leave a stage total counting a row that does not exist.
  */
-export const createOpportunity = async (
-    dataSource: DataSource,
-    input: CreateOpportunityInput,
-): Promise<Opportunity> =>
+export const createOpportunity = async (dataSource: DataSource, input: unknown): Promise<Opportunity> =>
     dataSource.transaction(async manager => {
+        const body = parseOrThrow(opportunityInputSchema, input);
         const settings = await loadPricingSettings(manager);
 
         const opportunity = new Opportunity();
-        opportunity.lead = await findLeadOrFail(manager, input.leadId);
-        opportunity.stage = await resolveStage(manager, input.stageId);
-        opportunity.value = assertValue(input.value, settings);
-        if (input.name !== undefined) opportunity.name = input.name;
-        opportunity.customFields = input.customFields ?? {};
+        opportunity.lead = await findLeadOrFail(manager, body.leadId);
+        opportunity.stage = await resolveStage(manager, body.stageId);
+        opportunity.value = assertAboveMinimum(body.value, settings);
+        opportunity.name = body.name ?? null;
+        opportunity.startDate = body.startDate;
+        opportunity.closeDate = body.closeDate;
+        opportunity.customFields = body.customFields;
         opportunity.expectedValue = expectedValueFor(opportunity.value, opportunity.stage, settings);
 
         await manager.save(opportunity);
@@ -83,18 +75,27 @@ export const createOpportunity = async (
 export const updateOpportunity = async (
     dataSource: DataSource,
     id: number,
-    input: UpdateOpportunityInput,
+    input: unknown,
 ): Promise<Opportunity> =>
     dataSource.transaction(async manager => {
+        const body = parseOrThrow(opportunityUpdateSchema, input);
         const settings = await loadPricingSettings(manager);
         const opportunity = await findOpportunityOrFail(manager, id);
         const previousStageId = opportunity.stage.id;
 
-        if (input.stageId !== undefined) opportunity.stage = await resolveStage(manager, input.stageId);
-        if (input.leadId !== undefined) opportunity.lead = await findLeadOrFail(manager, input.leadId);
-        if (input.value !== undefined) opportunity.value = assertValue(input.value, settings);
-        if (input.name !== undefined) opportunity.name = input.name;
-        if (input.customFields !== undefined) opportunity.customFields = input.customFields;
+        if (body.stageId !== undefined) opportunity.stage = await resolveStage(manager, body.stageId);
+        if (body.leadId !== undefined) opportunity.lead = await findLeadOrFail(manager, body.leadId);
+        if (body.value !== undefined) opportunity.value = assertAboveMinimum(body.value, settings);
+        if (body.name !== undefined) opportunity.name = body.name ?? null;
+        if (body.customFields !== undefined) opportunity.customFields = body.customFields;
+
+        // A partial body can't be range-checked on its own — validate the dates as merged.
+        const dates = parseOrThrow(opportunityDateRangeSchema, {
+            startDate: body.startDate !== undefined ? body.startDate : opportunity.startDate,
+            closeDate: body.closeDate !== undefined ? body.closeDate : opportunity.closeDate,
+        });
+        opportunity.startDate = dates.startDate;
+        opportunity.closeDate = dates.closeDate;
 
         opportunity.expectedValue = expectedValueFor(opportunity.value, opportunity.stage, settings);
 
@@ -103,10 +104,7 @@ export const updateOpportunity = async (
         return opportunity;
     });
 
-export const deleteOpportunity = async (
-    dataSource: DataSource,
-    id: number,
-): Promise<{ success: true }> =>
+export const deleteOpportunity = async (dataSource: DataSource, id: number): Promise<{ success: true }> =>
     dataSource.transaction(async manager => {
         const opportunity = await manager.findOne(Opportunity, { where: { id } });
         if (!opportunity) return { success: true as const };

@@ -1,15 +1,12 @@
+import { leadInputSchema } from "@simple-crm/shared";
 import { DataSource, EntityManager } from "typeorm";
 import { Lead } from "../../entity/Lead";
 import { Opportunity } from "../../entity/Opportunity";
 import { HttpError } from "../../shared/http-error";
+import { parseOrThrow } from "../../shared/validate";
 
-export interface LeadInput {
-    firstName?: string;
-    lastName?: string;
-    age?: number;
-    phoneNumber?: string;
-    customFields?: Record<string, string>;
-}
+/** Every field optional: an update patches only what it is given. */
+const leadUpdateSchema = leadInputSchema.partial();
 
 export const listLeads = (manager: EntityManager): Promise<Lead[]> =>
     manager.find(Lead, { order: { id: "ASC" } });
@@ -20,29 +17,28 @@ export const findLeadOrFail = async (manager: EntityManager, id: number): Promis
     return lead;
 };
 
-export const createLead = async (dataSource: DataSource, input: LeadInput): Promise<Lead> => {
-    if (!input.firstName || !input.lastName) {
-        throw HttpError.badRequest("firstName and lastName are required");
-    }
+export const createLead = async (dataSource: DataSource, input: unknown): Promise<Lead> => {
+    const body = parseOrThrow(leadInputSchema, input);
 
     const lead = new Lead();
-    lead.firstName = input.firstName;
-    lead.lastName = input.lastName;
-    lead.age = Number(input.age ?? 0);
-    lead.phoneNumber = input.phoneNumber ?? "";
-    lead.customFields = input.customFields ?? {};
+    lead.firstName = body.firstName;
+    lead.lastName = body.lastName;
+    lead.age = body.age;
+    lead.phoneNumber = body.phoneNumber;
+    lead.customFields = body.customFields;
     return dataSource.manager.save(lead);
 };
 
-export const updateLead = async (dataSource: DataSource, id: number, input: LeadInput): Promise<Lead> =>
+export const updateLead = async (dataSource: DataSource, id: number, input: unknown): Promise<Lead> =>
     dataSource.transaction(async manager => {
+        const body = parseOrThrow(leadUpdateSchema, input);
         const lead = await findLeadOrFail(manager, id);
 
-        if (input.firstName !== undefined) lead.firstName = input.firstName;
-        if (input.lastName !== undefined) lead.lastName = input.lastName;
-        if (input.age !== undefined) lead.age = Number(input.age);
-        if (input.phoneNumber !== undefined) lead.phoneNumber = input.phoneNumber;
-        if (input.customFields !== undefined) lead.customFields = input.customFields;
+        if (body.firstName !== undefined) lead.firstName = body.firstName;
+        if (body.lastName !== undefined) lead.lastName = body.lastName;
+        if (body.age !== undefined) lead.age = body.age;
+        if (body.phoneNumber !== undefined) lead.phoneNumber = body.phoneNumber;
+        if (body.customFields !== undefined) lead.customFields = body.customFields;
 
         return manager.save(lead);
     });
