@@ -1,9 +1,9 @@
+import { useState } from "react";
 import axios from "axios";
-import { useEffect, useState } from "react";
+import { useDeleteStage, useSaveStage, useStages } from "./api";
 import { Stage } from "./types";
 
 export const ManageStages: React.FC = () => {
-    const [stages, setStages] = useState<Stage[]>([]);
     const [newName, setNewName] = useState("");
     const [newStatus, setNewStatus] = useState<"pending" | "won" | "lost">("pending");
     const [newLikelihood, setNewLikelihood] = useState("0.5");
@@ -12,30 +12,22 @@ export const ManageStages: React.FC = () => {
     const [editStatus, setEditStatus] = useState<"pending" | "won" | "lost">("pending");
     const [editLikelihood, setEditLikelihood] = useState("0.5");
 
-    useEffect(() => {
-        fetchStages();
-    }, []);
-
-    const fetchStages = async () => {
-        const result = await axios.get("/api/stages");
-        setStages(result.data);
-    };
+    const { data: stages = [] } = useStages();
+    const saveStage = useSaveStage();
+    const deleteStageMutation = useDeleteStage();
 
     const addStage = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!newName) return;
 
         try {
-            await axios.post("/api/stages", {
-                name: newName,
-                status: newStatus,
-                conversionLikelihood: parseFloat(newLikelihood),
+            await saveStage.mutateAsync({
+                body: { name: newName, status: newStatus, conversionLikelihood: parseFloat(newLikelihood) },
             });
             setNewName("");
             setNewStatus("pending");
             setNewLikelihood("0.5");
-            fetchStages();
-        } catch (error) {
+        } catch {
             alert("Failed to add stage");
         }
     };
@@ -50,27 +42,24 @@ export const ManageStages: React.FC = () => {
     const saveEdit = async () => {
         if (!editingId) return;
         try {
-            await axios.put(`/api/stages/${editingId}`, {
-                name: editName,
-                status: editStatus,
-                conversionLikelihood: parseFloat(editLikelihood),
+            await saveStage.mutateAsync({
+                id: editingId,
+                body: { name: editName, status: editStatus, conversionLikelihood: parseFloat(editLikelihood) },
             });
             setEditingId(null);
-            fetchStages();
-        } catch (error) {
+        } catch {
             alert("Failed to update stage");
         }
     };
 
     const deleteStage = async (id: number) => {
-        if (!confirm("Delete this stage?")) return;
+        if (!window.confirm("Delete this stage? This cannot be undone.")) return;
         try {
-            await axios.delete(`/api/stages/${id}`);
+            await deleteStageMutation.mutateAsync(id);
         } catch (error) {
             // The server refuses to delete a stage that still holds opportunities.
             alert(axios.isAxiosError(error) ? (error.response?.data?.error ?? error.message) : "Failed to delete stage");
         }
-        fetchStages();
     };
 
     return (
@@ -92,7 +81,7 @@ export const ManageStages: React.FC = () => {
                                             onChange={e => setEditName(e.target.value)}
                                             className="block w-full p-2 border rounded"
                                         />
-                                        <select value={editStatus} onChange={e => setEditStatus(e.target.value as any)} className="block w-full p-2 border rounded">
+                                        <select value={editStatus} onChange={e => setEditStatus(e.target.value as Stage["status"])} className="block w-full p-2 border rounded">
                                             <option>pending</option>
                                             <option>won</option>
                                             <option>lost</option>
@@ -147,7 +136,7 @@ export const ManageStages: React.FC = () => {
                     placeholder="Stage name"
                     className="block w-full p-2 border rounded"
                 />
-                <select value={newStatus} onChange={e => setNewStatus(e.target.value as any)} className="block w-full p-2 border rounded">
+                <select value={newStatus} onChange={e => setNewStatus(e.target.value as Stage["status"])} className="block w-full p-2 border rounded">
                     <option value="pending">Pending</option>
                     <option value="won">Won</option>
                     <option value="lost">Lost</option>

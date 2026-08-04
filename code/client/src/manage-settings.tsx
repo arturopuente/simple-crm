@@ -1,30 +1,21 @@
-import axios from "axios";
-import { useEffect, useState } from "react";
-import { AppSetting } from "./types";
+import { useState } from "react";
+import { useSaveSetting, useSettings } from "./api";
 
 export const ManageSettings: React.FC = () => {
-    const [settings, setSettings] = useState<AppSetting[]>([]);
     const [edits, setEdits] = useState<Record<string, string>>({});
 
-    useEffect(() => {
-        fetchSettings();
-    }, []);
-
-    const fetchSettings = async () => {
-        const result = await axios.get("/api/settings");
-        setSettings(result.data);
-    };
+    const { data: settings = [] } = useSettings();
+    const saveSettingMutation = useSaveSetting();
 
     const saveSetting = async (key: string) => {
         const value = edits[key];
         if (value === undefined) return;
-        await axios.put(`/api/settings/${key}`, { value });
+        await saveSettingMutation.mutateAsync({ key, value });
         setEdits(prev => {
             const next = { ...prev };
             delete next[key];
             return next;
         });
-        fetchSettings();
     };
 
     return (

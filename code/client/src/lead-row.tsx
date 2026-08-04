@@ -8,10 +8,9 @@ import { buttonSecondary } from "./ui";
 type LeadRowProps = {
     lead: Lead;
     customFields: CustomField[];
-    onUpdate: () => void;
 };
 
-export const LeadRow: React.FC<LeadRowProps> = ({ lead, customFields, onUpdate }) => {
+export const LeadRow: React.FC<LeadRowProps> = ({ lead, customFields }) => {
     const [isEditing, setIsEditing] = useState(false);
     const [showOpps, setShowOpps] = useState(false);
 
@@ -25,10 +24,7 @@ export const LeadRow: React.FC<LeadRowProps> = ({ lead, customFields, onUpdate }
                     <LeadForm
                         mode="edit"
                         lead={lead}
-                        onSaved={() => {
-                            setIsEditing(false);
-                            onUpdate();
-                        }}
+                        onSaved={() => setIsEditing(false)}
                         onCancel={() => setIsEditing(false)}
                     />
                 </td>

@@ -1,29 +1,23 @@
-import axios from "axios";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useCustomFields, useDeleteCustomField, useSaveCustomField } from "./api";
 import { CustomField } from "./types";
 
 export const ManageFields: React.FC = () => {
-    const [fields, setFields] = useState<CustomField[]>([]);
     const [newFieldName, setNewFieldName] = useState("");
     const [newFieldLabel, setNewFieldLabel] = useState("");
     const [newFieldEntity, setNewFieldEntity] = useState("lead");
     const [newFieldType, setNewFieldType] = useState("text");
 
-    useEffect(() => {
-        fetchFields();
-    }, []);
-
-    const fetchFields = async () => {
-        const result = await axios.get("/api/custom-fields");
-        setFields(result.data);
-    };
+    const { data: fields = [] } = useCustomFields();
+    const saveField = useSaveCustomField();
+    const deleteFieldMutation = useDeleteCustomField();
 
     const addField = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!newFieldName || !newFieldLabel) return;
 
         try {
-            await axios.post("/api/custom-fields", {
+            await saveField.mutateAsync({
                 name: newFieldName,
                 label: newFieldLabel,
                 entity: newFieldEntity,
@@ -33,16 +27,14 @@ export const ManageFields: React.FC = () => {
             setNewFieldLabel("");
             setNewFieldEntity("lead");
             setNewFieldType("text");
-            fetchFields();
-        } catch (error) {
+        } catch {
             alert("Failed to add field. Field name might already exist.");
         }
     };
 
-    const deleteField = async (field: CustomField) => {
+    const deleteField = (field: CustomField) => {
         if (!window.confirm(`Delete the "${field.label}" custom field? This cannot be undone.`)) return;
-        await axios.delete(`/api/custom-fields/${field.id}`);
-        fetchFields();
+        deleteFieldMutation.mutate(field.id);
     };
 
     return (

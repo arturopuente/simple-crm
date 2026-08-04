@@ -1,6 +1,5 @@
-import { useState, useEffect } from "react";
-import axios from "axios";
-import { formatZodError, opportunitySchema } from "@simple-crm/shared";
+import { useState } from "react";
+import { useDeleteOpportunity, useOpportunities } from "./api";
 import { Opportunity } from "./types";
 import { OpportunityForm } from "./opportunity-form";
 import { formatCurrency, formatDate, isPastCloseDate } from "./format";
@@ -9,32 +8,16 @@ import { buttonDanger, buttonPrimary, buttonSecondary } from "./ui";
 const cellClass = "border border-gray-200 p-2";
 
 export const OpportunitiesTable: React.FC<{ leadId: number }> = ({ leadId }) => {
-    const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
     const [showPast, setShowPast] = useState(false);
     const [addingOpp, setAddingOpp] = useState(false);
     const [editingOppId, setEditingOppId] = useState<number | null>(null);
-    const [error, setError] = useState("");
 
-    useEffect(() => {
-        fetchOpportunities();
-    }, [leadId]);
+    const { data: opportunities = [], isPending, error } = useOpportunities(leadId);
+    const deleteOpportunity = useDeleteOpportunity();
 
-    const fetchOpportunities = async () => {
-        const result = await axios.get("/api/opportunities");
-        // Parsing turns the JSON date strings into real Dates.
-        const parsed = opportunitySchema.array().safeParse(result.data);
-        if (!parsed.success) {
-            setError(formatZodError(parsed.error));
-            return;
-        }
-        setError("");
-        setOpportunities(parsed.data.filter(opp => opp.lead.id === leadId));
-    };
-
-    const deleteOpportunity = async (opp: Opportunity) => {
+    const handleDelete = (opp: Opportunity) => {
         if (!window.confirm(`Delete opportunity "${opp.name || "Unnamed"}"? This cannot be undone.`)) return;
-        await axios.delete(`/api/opportunities/${opp.id}`);
-        fetchOpportunities();
+        deleteOpportunity.mutate(opp.id);
     };
 
     // Upcoming and undated opportunities are the ones that still need attention, so they show by default.
@@ -51,10 +34,7 @@ export const OpportunitiesTable: React.FC<{ leadId: number }> = ({ leadId }) => 
                             mode="edit"
                             leadId={leadId}
                             opportunity={opp}
-                            onSaved={() => {
-                                setEditingOppId(null);
-                                fetchOpportunities();
-                            }}
+                            onSaved={() => setEditingOppId(null)}
                             onCancel={() => setEditingOppId(null)}
                         />
                     </td>
@@ -75,7 +55,7 @@ export const OpportunitiesTable: React.FC<{ leadId: number }> = ({ leadId }) => 
                         <button onClick={() => setEditingOppId(opp.id)} className={buttonSecondary}>
                             Edit
                         </button>
-                        <button onClick={() => deleteOpportunity(opp)} className={buttonDanger}>
+                        <button onClick={() => handleDelete(opp)} disabled={deleteOpportunity.isPending} className={buttonDanger}>
                             Delete
                         </button>
                     </div>
@@ -95,21 +75,13 @@ export const OpportunitiesTable: React.FC<{ leadId: number }> = ({ leadId }) => 
                 )}
             </div>
 
-            {error && <p className="text-red-500">{error}</p>}
+            {error && <p className="text-red-500">{error.message}</p>}
 
-            {addingOpp && (
-                <OpportunityForm
-                    mode="add"
-                    leadId={leadId}
-                    onSaved={() => {
-                        setAddingOpp(false);
-                        fetchOpportunities();
-                    }}
-                    onCancel={() => setAddingOpp(false)}
-                />
-            )}
+            {addingOpp && <OpportunityForm mode="add" leadId={leadId} onSaved={() => setAddingOpp(false)} onCancel={() => setAddingOpp(false)} />}
 
-            {opportunities.length === 0 ? (
+            {isPending ? (
+                <p className="text-gray-500">Loading opportunities...</p>
+            ) : opportunities.length === 0 ? (
                 <p className="text-gray-500">No opportunities</p>
             ) : (
                 <table className="table-auto w-full border-collapse">

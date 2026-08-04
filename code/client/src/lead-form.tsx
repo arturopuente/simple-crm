@@ -1,14 +1,15 @@
-import { useState, useEffect } from "react";
-import axios from "axios";
+import { useState } from "react";
 import { formatZodError, leadInputSchema } from "@simple-crm/shared";
-import { CustomField, Lead } from "./types";
+import { useCustomFields, useSaveLead } from "./api";
+import { Lead } from "./types";
 import { buttonPrimary, buttonSecondary, inputClass } from "./ui";
 
 type LeadFormProps = {
     /** "add" POSTs a new lead, "edit" PUTs the lead passed in. */
     mode: "add" | "edit";
     lead?: Lead;
-    onSaved: () => void;
+    /** Optional — the lead list refreshes itself; this is just for closing the row. */
+    onSaved?: () => void;
     onCancel?: () => void;
 };
 
@@ -17,20 +18,12 @@ export const LeadForm: React.FC<LeadFormProps> = ({ mode, lead, onSaved, onCance
     const [lastName, setLastName] = useState(lead?.lastName ?? "");
     const [age, setAge] = useState(lead ? `${lead.age}` : "");
     const [phoneNumber, setPhoneNumber] = useState(lead?.phoneNumber ?? "");
-    const [customFields, setCustomFields] = useState<CustomField[]>([]);
     const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>(lead?.customFields ?? {});
     const [error, setError] = useState("");
     const [success, setSuccess] = useState(false);
-    const [loading, setLoading] = useState(false);
 
-    useEffect(() => {
-        fetchCustomFields();
-    }, []);
-
-    const fetchCustomFields = async () => {
-        const result = await axios.get("/api/custom-fields");
-        setCustomFields(result.data.filter((field: CustomField) => (field.entity ?? "lead") === "lead"));
-    };
+    const { data: customFields = [] } = useCustomFields("lead");
+    const saveLead = useSaveLead();
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -42,12 +35,9 @@ export const LeadForm: React.FC<LeadFormProps> = ({ mode, lead, onSaved, onCance
             return;
         }
 
-        setLoading(true);
         try {
-            if (mode === "edit" && lead) {
-                await axios.put(`/api/leads/${lead.id}`, parsed.data);
-            } else {
-                await axios.post("/api/leads", parsed.data);
+            await saveLead.mutateAsync({ id: mode === "edit" ? lead?.id : undefined, body: parsed.data });
+            if (mode === "add") {
                 setFirstName("");
                 setLastName("");
                 setAge("");
@@ -56,12 +46,11 @@ export const LeadForm: React.FC<LeadFormProps> = ({ mode, lead, onSaved, onCance
             }
             setSuccess(true);
             setTimeout(() => setSuccess(false), 3000);
-            onSaved();
+            onSaved?.();
         } catch (error) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             setError((error as any).response?.data?.error ?? (error as any).response?.data ?? "Something went wrong");
         }
-        setLoading(false);
     };
 
     return (
@@ -84,7 +73,7 @@ export const LeadForm: React.FC<LeadFormProps> = ({ mode, lead, onSaved, onCance
                 />
             ))}
             <div className="flex gap-2">
-                <button type="submit" disabled={loading} className={buttonPrimary}>
+                <button type="submit" disabled={saveLead.isPending} className={buttonPrimary}>
                     {mode === "edit" ? "Update Lead" : "Add Lead"}
                 </button>
                 {onCancel && (

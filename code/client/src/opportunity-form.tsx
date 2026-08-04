@@ -1,7 +1,7 @@
-import { useState, useEffect } from "react";
-import axios from "axios";
+import { useState } from "react";
 import { formatZodError, opportunityInputSchema, opportunityUpdateSchema } from "@simple-crm/shared";
-import { CustomField, Opportunity, Stage } from "./types";
+import { useCustomFields, useSaveOpportunity, useStages } from "./api";
+import { Opportunity } from "./types";
 import { toDateInputValue } from "./format";
 import { buttonPrimary, buttonSecondary, inputClass } from "./ui";
 
@@ -24,27 +24,16 @@ export const OpportunityForm: React.FC<OpportunityFormProps> = ({ mode, leadId, 
     const [stageId, setStageId] = useState(opportunity ? `${opportunity.stage.id}` : "");
     const [startDate, setStartDate] = useState(toDateInputValue(opportunity?.startDate));
     const [closeDate, setCloseDate] = useState(toDateInputValue(opportunity?.closeDate));
-    const [stages, setStages] = useState<Stage[]>([]);
-    const [customFields, setCustomFields] = useState<CustomField[]>([]);
     const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>(() => toEditableValues(opportunity?.customFields));
     const [error, setError] = useState("");
-    const [loading, setLoading] = useState(false);
 
-    useEffect(() => {
-        fetchStages();
-        fetchCustomFields();
-    }, []);
+    const { data: stages = [] } = useStages();
+    const { data: customFields = [] } = useCustomFields("opportunity");
+    const saveOpportunity = useSaveOpportunity();
 
-    const fetchStages = async () => {
-        const result = await axios.get("/api/stages");
-        setStages(result.data);
-        setStageId(current => current || (result.data[0] ? `${result.data[0].id}` : ""));
-    };
-
-    const fetchCustomFields = async () => {
-        const result = await axios.get("/api/custom-fields");
-        setCustomFields(result.data.filter((field: CustomField) => field.entity === "opportunity"));
-    };
+    // A new opportunity defaults to the first stage, derived rather than stored so it
+    // settles as soon as the stage list arrives.
+    const selectedStageId = stageId || (stages[0] ? `${stages[0].id}` : "");
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -54,7 +43,7 @@ export const OpportunityForm: React.FC<OpportunityFormProps> = ({ mode, leadId, 
         const schema = mode === "edit" ? opportunityUpdateSchema : opportunityInputSchema;
         const parsed = schema.safeParse({
             leadId,
-            stageId,
+            stageId: selectedStageId,
             value,
             // The schema rejects an empty string, but an unnamed opportunity is allowed.
             name: name.trim() || null,
@@ -67,19 +56,13 @@ export const OpportunityForm: React.FC<OpportunityFormProps> = ({ mode, leadId, 
             return;
         }
 
-        setLoading(true);
         try {
-            if (mode === "edit" && opportunity) {
-                await axios.put(`/api/opportunities/${opportunity.id}`, parsed.data);
-            } else {
-                await axios.post("/api/opportunities", parsed.data);
-            }
+            await saveOpportunity.mutateAsync({ id: mode === "edit" ? opportunity?.id : undefined, body: parsed.data });
             onSaved();
         } catch (error) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             setError((error as any).response?.data?.error ?? "Something went wrong");
         }
-        setLoading(false);
     };
 
     return (
@@ -97,7 +80,7 @@ export const OpportunityForm: React.FC<OpportunityFormProps> = ({ mode, leadId, 
                 </label>
                 <label className="block">
                     <span className="block text-sm font-medium mb-1">Stage</span>
-                    <select value={stageId} onChange={e => setStageId(e.target.value)} className={inputClass}>
+                    <select value={selectedStageId} onChange={e => setStageId(e.target.value)} className={inputClass}>
                         {stages.map(stage => (
                             <option key={stage.id} value={stage.id}>
                                 {stage.name}
@@ -133,7 +116,7 @@ export const OpportunityForm: React.FC<OpportunityFormProps> = ({ mode, leadId, 
                 ))}
             </div>
             <div className="flex gap-2">
-                <button type="submit" disabled={loading} className={buttonPrimary}>
+                <button type="submit" disabled={saveOpportunity.isPending} className={buttonPrimary}>
                     {mode === "edit" ? "Update Opportunity" : "Add Opportunity"}
                 </button>
                 <button type="button" onClick={onCancel} className={buttonSecondary}>

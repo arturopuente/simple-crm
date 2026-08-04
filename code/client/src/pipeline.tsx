@@ -1,23 +1,10 @@
-import axios from "axios";
-import { useEffect, useState } from "react";
-import { PipelineReport } from "./types";
+import { usePipeline } from "./api";
 
 export const Pipeline: React.FC = () => {
-    const [report, setReport] = useState<PipelineReport | null>(null);
-    const [loading, setLoading] = useState(true);
+    const { data: report, isPending, error } = usePipeline();
 
-    useEffect(() => {
-        fetchPipeline();
-    }, []);
-
-    const fetchPipeline = async () => {
-        setLoading(true);
-        const result = await axios.get("/api/pipeline");
-        setReport(result.data);
-        setLoading(false);
-    };
-
-    if (loading) return <p>Loading pipeline...</p>;
+    if (isPending) return <p>Loading pipeline...</p>;
+    if (error) return <p className="text-red-500">{error.message}</p>;
     if (!report) return <p>No pipeline data</p>;
 
     const formatCurrency = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);

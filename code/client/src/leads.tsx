@@ -1,28 +1,14 @@
-import axios from "axios";
-import { useEffect, useState } from "react";
-import { CustomField, Lead } from "./types";
+import { useCustomFields, useLeads } from "./api";
 import { LeadRow } from "./lead-row";
 
 export const cellClass = "border border-gray-300 p-2";
 
-export const Leads: React.FC<{ refreshTrigger?: number }> = ({ refreshTrigger = 0 }) => {
-    const [leads, setLeads] = useState<Lead[]>([]);
-    const [customFields, setCustomFields] = useState<CustomField[]>([]);
+export const Leads: React.FC = () => {
+    const { data: leads = [], isPending, error } = useLeads();
+    const { data: customFields = [] } = useCustomFields("lead");
 
-    useEffect(() => {
-        fetchLeads();
-        fetchCustomFields();
-    }, [refreshTrigger]);
-
-    const fetchLeads = async () => {
-        const result = await axios.get("/api/leads");
-        setLeads(result.data);
-    };
-
-    const fetchCustomFields = async () => {
-        const result = await axios.get("/api/custom-fields");
-        setCustomFields(result.data.filter((field: CustomField) => (field.entity ?? "lead") === "lead"));
-    };
+    if (isPending) return <p>Loading leads...</p>;
+    if (error) return <p className="text-red-500">{error.message}</p>;
 
     return (
         <div className="w-full">
@@ -44,7 +30,7 @@ export const Leads: React.FC<{ refreshTrigger?: number }> = ({ refreshTrigger = 
                 </thead>
                 <tbody>
                     {leads.map(lead => (
-                        <LeadRow lead={lead} key={lead.id} customFields={customFields} onUpdate={fetchLeads} />
+                        <LeadRow lead={lead} key={lead.id} customFields={customFields} />
                     ))}
                 </tbody>
             </table>

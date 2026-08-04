@@ -13,6 +13,7 @@
     },
     "dependencies": {
         "@simple-crm/shared": "*",
+        "@tanstack/react-query": "^5.101.4",
         "axios": "^1.7.7",
         "date-fns": "^4.1.0",
         "isbot": "^5",
@@ -27,8 +28,8 @@
         "@react-router/fs-routes": "^8.3.0",
         "@react-router/node": "^8.3.0",
         "@tailwindcss/vite": "^4.0.0",
-        "@types/react": "^19.0.0",
         "@types/node": "^22.10.0",
+        "@types/react": "^19.0.0",
         "@types/react-dom": "^19.0.0",
         "eslint": "^9.16.0",
         "eslint-plugin-react-hooks": "^5.1.0",

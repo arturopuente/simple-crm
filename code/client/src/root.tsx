@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Links, Meta, NavLink, Outlet, Scripts, ScrollRestoration } from "react-router";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Route } from "./+types/root";
 import stylesheet from "./index.css?url";
 
@@ -29,25 +31,30 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 );
 
 export default function Root() {
-    return (
-        <div className="p-4 space-y-8">
-            <div className="flex justify-between items-center">
-                <h1 className="text-xl font-bold">SimpleCRM</h1>
-                <nav className="flex gap-2">
-                    <NavLink to="/" end className={navLinkClass}>
-                        Home
-                    </NavLink>
-                    <NavLink to="/pipeline" className={navLinkClass}>
-                        Pipeline
-                    </NavLink>
-                    <NavLink to="/settings" className={navLinkClass}>
-                        Settings
-                    </NavLink>
-                </nav>
-            </div>
+    // Created in state so the client isn't shared across requests or rebuilt on render.
+    const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false } } }));
 
-            <Outlet />
-        </div>
+    return (
+        <QueryClientProvider client={queryClient}>
+            <div className="p-4 space-y-8">
+                <div className="flex justify-between items-center">
+                    <h1 className="text-xl font-bold">SimpleCRM</h1>
+                    <nav className="flex gap-2">
+                        <NavLink to="/" end className={navLinkClass}>
+                            Home
+                        </NavLink>
+                        <NavLink to="/pipeline" className={navLinkClass}>
+                            Pipeline
+                        </NavLink>
+                        <NavLink to="/settings" className={navLinkClass}>
+                            Settings
+                        </NavLink>
+                    </nav>
+                </div>
+
+                <Outlet />
+            </div>
+        </QueryClientProvider>
     );
 }
 
