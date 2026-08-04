@@ -65,7 +65,12 @@ export const opportunitySchema = z.object({
 const opportunityInputBaseSchema = z.object({
     leadId: z.coerce.number().int().positive("A lead is required"),
     stageId: z.coerce.number().int().positive("A stage is required"),
-    value: z.coerce.number().positive("Value must be greater than 0"),
+    // An empty input coerces to 0, which would read as "must be greater than 0"
+    // rather than "required" — so blank it out first and let the required message win.
+    value: z.preprocess(
+        input => (input === "" || input === null ? undefined : input),
+        z.coerce.number({ error: "Value is required" }).positive("Value must be greater than 0"),
+    ),
     name: z.string().trim().min(1).nullish(),
     startDate: nullableDateSchema,
     closeDate: nullableDateSchema,
@@ -220,6 +225,23 @@ export type MonthlyStats = z.infer<typeof monthlyStatsSchema>;
 export type MonthlyReport = z.infer<typeof monthlyReportSchema>;
 export type OpportunityStatusFilter = z.infer<typeof opportunityStatusFilterSchema>;
 export type StatusReport = z.infer<typeof statusReportSchema>;
+
+/**
+ * Maps a ZodError onto the fields that produced it, so a form can show each message
+ * against its own input instead of concatenating them into one line. Keeps the first
+ * message per field — that is the one worth acting on.
+ */
+export const fieldErrors = (error: z.ZodError): Record<string, string> => {
+    const fields: Record<string, string> = {};
+    for (const issue of error.issues) {
+        const path = issue.path.join(".");
+        if (path && !(path in fields)) fields[path] = issue.message;
+    }
+    return fields;
+};
+
+/** Issues not tied to any single field, e.g. a cross-field refinement on the object. */
+export const formErrors = (error: z.ZodError): string[] => error.issues.filter(issue => issue.path.length === 0).map(issue => issue.message);
 
 /** Flattens a ZodError into one human-readable line, e.g. "closeDate: ...". */
 export const formatZodError = (error: z.ZodError): string =>

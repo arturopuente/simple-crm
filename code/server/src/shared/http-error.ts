@@ -6,13 +6,15 @@ export class HttpError extends Error {
     constructor(
         readonly status: number,
         message: string,
+        /** Per-field messages, when the failure came from validating input. */
+        readonly fields?: Record<string, string>,
     ) {
         super(message);
         this.name = "HttpError";
     }
 
-    static badRequest(message: string) {
-        return new HttpError(400, message);
+    static badRequest(message: string, fields?: Record<string, string>) {
+        return new HttpError(400, message, fields);
     }
 
     static notFound(message: string) {

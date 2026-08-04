@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { formatZodError, opportunityInputSchema, opportunityUpdateSchema } from "@simple-crm/shared";
+import { opportunityInputSchema, opportunityUpdateSchema } from "@simple-crm/shared";
 import { useCustomFields, useSaveOpportunity, useStages } from "./api";
 import { Opportunity } from "./types";
 import { toDateInputValue } from "./format";
-import { buttonPrimary, buttonSecondary, inputClass } from "./ui";
+import { FormError, FormField } from "./form-field";
+import { FormErrors, fromResponseError, fromZodError, noErrors } from "./form-errors";
+import { buttonPrimary, buttonSecondary, fieldClass } from "./ui";
 
 type OpportunityFormProps = {
     /** "add" POSTs a new opportunity for `leadId`, "edit" PUTs the opportunity passed in. */
@@ -25,7 +27,7 @@ export const OpportunityForm: React.FC<OpportunityFormProps> = ({ mode, leadId, 
     const [startDate, setStartDate] = useState(toDateInputValue(opportunity?.startDate));
     const [closeDate, setCloseDate] = useState(toDateInputValue(opportunity?.closeDate));
     const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>(() => toEditableValues(opportunity?.customFields));
-    const [error, setError] = useState("");
+    const [errors, setErrors] = useState<FormErrors>(noErrors);
 
     const { data: stages = [] } = useStages();
     const { data: customFields = [] } = useCustomFields("opportunity");
@@ -37,7 +39,6 @@ export const OpportunityForm: React.FC<OpportunityFormProps> = ({ mode, leadId, 
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        setError("");
 
         // The shared schema coerces the string inputs and enforces close >= start.
         const schema = mode === "edit" ? opportunityUpdateSchema : opportunityInputSchema;
@@ -52,68 +53,83 @@ export const OpportunityForm: React.FC<OpportunityFormProps> = ({ mode, leadId, 
             customFields: customFieldValues,
         });
         if (!parsed.success) {
-            setError(formatZodError(parsed.error));
+            setErrors(fromZodError(parsed.error));
             return;
         }
+        setErrors(noErrors);
 
         try {
             await saveOpportunity.mutateAsync({ id: mode === "edit" ? opportunity?.id : undefined, body: parsed.data });
             onSaved();
         } catch (error) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            setError((error as any).response?.data?.error ?? "Something went wrong");
+            setErrors(fromResponseError(error));
         }
     };
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-3 p-4 rounded bg-white border border-gray-300">
+        <form onSubmit={handleSubmit} noValidate className="space-y-3 p-4 rounded bg-white border border-gray-300">
             <h4 className="font-bold">{mode === "edit" ? "Edit Opportunity" : "Add Opportunity"}</h4>
-            {error && <p className="text-red-500">{error}</p>}
+            <FormError messages={errors.form} />
             <div className="grid grid-cols-2 gap-3">
-                <label className="block">
-                    <span className="block text-sm font-medium mb-1">Name</span>
-                    <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Enterprise Deal" className={inputClass} />
-                </label>
-                <label className="block">
-                    <span className="block text-sm font-medium mb-1">Value</span>
-                    <input type="number" min="0" step="any" value={value} onChange={e => setValue(e.target.value)} className={inputClass} />
-                </label>
-                <label className="block">
-                    <span className="block text-sm font-medium mb-1">Stage</span>
-                    <select value={selectedStageId} onChange={e => setStageId(e.target.value)} className={inputClass}>
+                <FormField label="Name" error={errors.fields.name}>
+                    <input
+                        type="text"
+                        value={name}
+                        onChange={e => setName(e.target.value)}
+                        placeholder="Enterprise Deal"
+                        className={fieldClass(!!errors.fields.name)}
+                    />
+                </FormField>
+                <FormField label="Value" error={errors.fields.value}>
+                    <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={value}
+                        onChange={e => setValue(e.target.value)}
+                        className={fieldClass(!!errors.fields.value)}
+                    />
+                </FormField>
+                <FormField label="Stage" error={errors.fields.stageId}>
+                    <select value={selectedStageId} onChange={e => setStageId(e.target.value)} className={fieldClass(!!errors.fields.stageId)}>
                         {stages.map(stage => (
                             <option key={stage.id} value={stage.id}>
                                 {stage.name}
                             </option>
                         ))}
                     </select>
-                </label>
+                </FormField>
                 <div />
-                <label className="block">
-                    <span className="block text-sm font-medium mb-1">Start Date</span>
-                    <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className={inputClass} />
-                </label>
-                <label className="block">
-                    <span className="block text-sm font-medium mb-1">Close Date</span>
+                <FormField label="Start Date" error={errors.fields.startDate}>
+                    <input
+                        type="date"
+                        value={startDate}
+                        onChange={e => setStartDate(e.target.value)}
+                        className={fieldClass(!!errors.fields.startDate)}
+                    />
+                </FormField>
+                <FormField label="Close Date" error={errors.fields.closeDate}>
                     <input
                         type="date"
                         value={closeDate}
                         min={startDate || undefined}
                         onChange={e => setCloseDate(e.target.value)}
-                        className={inputClass}
+                        className={fieldClass(!!errors.fields.closeDate)}
                     />
-                </label>
-                {customFields.map(field => (
-                    <label key={field.id} className="block">
-                        <span className="block text-sm font-medium mb-1">{field.label}</span>
-                        <input
-                            type={field.type === "number" ? "number" : "text"}
-                            value={customFieldValues[field.name] ?? ""}
-                            onChange={e => setCustomFieldValues({ ...customFieldValues, [field.name]: e.target.value })}
-                            className={inputClass}
-                        />
-                    </label>
-                ))}
+                </FormField>
+                {customFields.map(field => {
+                    const error = errors.fields[`customFields.${field.name}`];
+                    return (
+                        <FormField key={field.id} label={field.label} error={error}>
+                            <input
+                                type={field.type === "number" ? "number" : "text"}
+                                value={customFieldValues[field.name] ?? ""}
+                                onChange={e => setCustomFieldValues({ ...customFieldValues, [field.name]: e.target.value })}
+                                className={fieldClass(!!error)}
+                            />
+                        </FormField>
+                    );
+                })}
             </div>
             <div className="flex gap-2">
                 <button type="submit" disabled={saveOpportunity.isPending} className={buttonPrimary}>

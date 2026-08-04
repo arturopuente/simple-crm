@@ -10,7 +10,7 @@ export const asyncHandler =
 
 export const errorHandler: ErrorRequestHandler = (err, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof HttpError) {
-        res.status(err.status).json({ error: err.message });
+        res.status(err.status).json({ error: err.message, ...(err.fields && { fields: err.fields }) });
         return;
     }
     console.error(err);

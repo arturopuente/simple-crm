@@ -14,7 +14,7 @@ export const createCustomField = async (
     const body = parseOrThrow(customFieldInputSchema, input);
 
     const existing = await dataSource.manager.findOne(CustomField, { where: { name: body.name } });
-    if (existing) throw HttpError.badRequest("Field name already exists");
+    if (existing) throw HttpError.badRequest("Field name already exists", { name: "Field name already exists" });
 
     const field = new CustomField();
     field.name = body.name;
@@ -25,7 +25,7 @@ export const createCustomField = async (
     try {
         return await dataSource.manager.save(field);
     } catch {
-        throw HttpError.badRequest("Field name already exists");
+        throw HttpError.badRequest("Field name already exists", { name: "Field name already exists" });
     }
 };
 

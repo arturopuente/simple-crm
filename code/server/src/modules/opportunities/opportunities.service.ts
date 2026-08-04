@@ -27,7 +27,9 @@ export const findOpportunityOrFail = async (manager: EntityManager, id: number):
  */
 const assertAboveMinimum = (value: number, settings: PricingSettings): number => {
     if (value < settings.minimumOpportunityValue) {
-        throw HttpError.badRequest(`Value must be at least ${settings.minimumOpportunityValue}`);
+        const message = `Value must be at least ${settings.minimumOpportunityValue}`;
+        // Named so the form can show it against the Value input, like a schema failure.
+        throw HttpError.badRequest(message, { value: message });
     }
     return value;
 };
