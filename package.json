@@ -6,11 +6,12 @@
         "node": ">=20"
     },
     "workspaces": [
+        "code/shared",
         "code/client",
         "code/server"
     ],
     "scripts": {
-        "dev": "concurrently -k -n client,server -c blue,magenta \"npm run dev -w @simple-crm/client\" \"npm run dev -w @simple-crm/server\"",
+        "dev": "npm run build -w @simple-crm/shared && concurrently -k -n client,server -c blue,magenta \"npm run dev -w @simple-crm/client\" \"npm run dev -w @simple-crm/server\"",
         "build": "npm run build --workspaces --if-present",
         "typecheck": "npm run typecheck --workspaces --if-present",
         "lint": "npm run lint --workspaces --if-present",

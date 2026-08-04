@@ -1,29 +1,23 @@
-import axios from "axios";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useCustomFields, useDeleteCustomField, useSaveCustomField } from "./api";
 import { CustomField } from "./types";
 
-export const ManageFields: React.FC<{ onFieldsChanged: () => void }> = ({ onFieldsChanged }) => {
-    const [fields, setFields] = useState<CustomField[]>([]);
+export const ManageFields: React.FC = () => {
     const [newFieldName, setNewFieldName] = useState("");
     const [newFieldLabel, setNewFieldLabel] = useState("");
     const [newFieldEntity, setNewFieldEntity] = useState("lead");
     const [newFieldType, setNewFieldType] = useState("text");
 
-    useEffect(() => {
-        fetchFields();
-    }, []);
-
-    const fetchFields = async () => {
-        const result = await axios.get("/api/custom-fields");
-        setFields(result.data);
-    };
+    const { data: fields = [] } = useCustomFields();
+    const saveField = useSaveCustomField();
+    const deleteFieldMutation = useDeleteCustomField();
 
     const addField = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!newFieldName || !newFieldLabel) return;
 
         try {
-            await axios.post("/api/custom-fields", {
+            await saveField.mutateAsync({
                 name: newFieldName,
                 label: newFieldLabel,
                 entity: newFieldEntity,
@@ -33,17 +27,14 @@ export const ManageFields: React.FC<{ onFieldsChanged: () => void }> = ({ onFiel
             setNewFieldLabel("");
             setNewFieldEntity("lead");
             setNewFieldType("text");
-            fetchFields();
-            onFieldsChanged();
-        } catch (error) {
+        } catch {
             alert("Failed to add field. Field name might already exist.");
         }
     };
 
-    const deleteField = async (id: number) => {
-        await axios.delete(`/api/custom-fields/${id}`);
-        fetchFields();
-        onFieldsChanged();
+    const deleteField = (field: CustomField) => {
+        if (!window.confirm(`Delete the "${field.label}" custom field? This cannot be undone.`)) return;
+        deleteFieldMutation.mutate(field.id);
     };
 
     return (
@@ -63,7 +54,7 @@ export const ManageFields: React.FC<{ onFieldsChanged: () => void }> = ({ onFiel
                                     <span className="text-gray-400 text-xs ml-2">[{field.entity || "lead"} · {field.type || "text"}]</span>
                                 </div>
                                 <button
-                                    onClick={() => deleteField(field.id)}
+                                    onClick={() => deleteField(field)}
                                     className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600"
                                 >
                                     Delete

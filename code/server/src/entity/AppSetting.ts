@@ -2,9 +2,9 @@ import { Entity, PrimaryColumn, Column } from "typeorm";
 
 @Entity()
 export class AppSetting {
-    @PrimaryColumn()
+    @PrimaryColumn("varchar")
     key: string;
 
-    @Column()
+    @Column("varchar")
     value: string;
 }

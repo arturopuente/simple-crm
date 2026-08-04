@@ -6,16 +6,16 @@ export class Lead {
     @PrimaryGeneratedColumn()
     id: number;
 
-    @Column()
+    @Column("varchar")
     firstName: string;
 
-    @Column()
+    @Column("varchar")
     lastName: string;
 
-    @Column()
+    @Column("integer")
     age: number;
 
-    @Column()
+    @Column("varchar")
     phoneNumber: string;
 
     @Column("simple-json", { nullable: true })
