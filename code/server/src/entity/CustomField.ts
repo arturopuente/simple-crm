@@ -5,15 +5,15 @@ export class CustomField {
     @PrimaryGeneratedColumn()
     id: number;
 
-    @Column({ unique: true })
+    @Column("varchar", { unique: true })
     name: string;
 
-    @Column()
+    @Column("varchar")
     label: string;
 
-    @Column({ default: "lead" })
+    @Column("varchar", { default: "lead" })
     entity: string;
 
-    @Column({ default: "text" })
+    @Column("varchar", { default: "text" })
     type: string;
 }

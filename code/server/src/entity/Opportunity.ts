@@ -7,10 +7,10 @@ export class Opportunity {
     @PrimaryGeneratedColumn()
     id: number;
 
-    @ManyToOne(() => Lead, lead => lead.opportunities, { eager: true })
+    @ManyToOne(() => Lead, lead => lead.opportunities, { eager: true, nullable: false, onDelete: "RESTRICT" })
     lead: Lead;
 
-    @ManyToOne(() => Stage, stage => stage.opportunities, { eager: true })
+    @ManyToOne(() => Stage, stage => stage.opportunities, { eager: true, nullable: false, onDelete: "RESTRICT" })
     stage: Stage;
 
     @Column("real")
@@ -19,7 +19,7 @@ export class Opportunity {
     @Column("real", { nullable: true })
     expectedValue: number;
 
-    @Column({ nullable: true })
+    @Column("varchar", { nullable: true })
     name: string;
 
     @Column("date", { nullable: true })

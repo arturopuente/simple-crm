@@ -63,10 +63,14 @@ export const ManageStages: React.FC = () => {
     };
 
     const deleteStage = async (id: number) => {
-        if (confirm("Delete this stage?")) {
+        if (!confirm("Delete this stage?")) return;
+        try {
             await axios.delete(`/api/stages/${id}`);
-            fetchStages();
+        } catch (error) {
+            // The server refuses to delete a stage that still holds opportunities.
+            alert(axios.isAxiosError(error) ? (error.response?.data?.error ?? error.message) : "Failed to delete stage");
         }
+        fetchStages();
     };
 
     return (

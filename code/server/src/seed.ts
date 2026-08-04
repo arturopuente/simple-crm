@@ -4,6 +4,9 @@ import { CustomField } from "./entity/CustomField";
 import { Stage } from "./entity/Stage";
 import { Opportunity } from "./entity/Opportunity";
 import { AppSetting } from "./entity/AppSetting";
+import { recalculateAllStages } from "./modules/stages/stages.service";
+import { expectedValueFor, loadPricingSettings, SETTING_KEYS } from "./shared/pricing";
+import { DataSource } from "typeorm";
 
 const firstNames = ["John", "Jane", "Bob", "Alice", "Charlie", "Diana", "Eve", "Frank", "Grace", "Henry", "Iris", "Jack", "Karen", "Leo", "Megan", "Nathan", "Olivia", "Peter", "Quinn", "Rachel"];
 const lastNames = ["Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "Miller", "Davis", "Rodriguez", "Martinez", "Wilson", "Anderson", "Taylor", "Thomas", "Moore", "Jackson", "Martin", "Lee", "Perez", "Thompson"];
@@ -34,8 +37,11 @@ const monthsBefore = (date: Date, months: number) => {
 const closeDateForIndex = (index: number, total: number) =>
     monthsFromNow(-MONTHS_BACK + ((MONTHS_FORWARD + MONTHS_BACK) * index) / Math.max(total - 1, 1));
 
-export async function seedDatabase({ clearFirst = false }: { clearFirst?: boolean } = {}) {
-    const connection = AppDataSource;
+export async function seedDatabase({
+    clearFirst = false,
+    dataSource = AppDataSource,
+}: { clearFirst?: boolean; dataSource?: DataSource } = {}) {
+    const connection = dataSource;
 
     if (clearFirst) {
         await connection.manager.getRepository(Opportunity).createQueryBuilder().delete().execute();
@@ -52,10 +58,10 @@ export async function seedDatabase({ clearFirst = false }: { clearFirst?: boolea
     }
 
     const defaultSettings = [
-        { key: "wonStageLikelihood", value: "1.0" },
-        { key: "lostStageLikelihood", value: "0.0" },
-        { key: "minimumOpportunityValue", value: "1000" },
-        { key: "defaultStageConversionLikelihood", value: "0.5" },
+        { key: SETTING_KEYS.wonStageLikelihood, value: "1.0" },
+        { key: SETTING_KEYS.lostStageLikelihood, value: "0.0" },
+        { key: SETTING_KEYS.minimumOpportunityValue, value: "1000" },
+        { key: SETTING_KEYS.defaultStageConversionLikelihood, value: "0.5" },
     ];
     await connection.manager.getRepository(AppSetting).save(
         defaultSettings.map(s => Object.assign(new AppSetting(), s))
@@ -113,6 +119,8 @@ export async function seedDatabase({ clearFirst = false }: { clearFirst?: boolea
         [dateSlots[i], dateSlots[j]] = [dateSlots[j], dateSlots[i]];
     }
 
+    const pricing = await loadPricingSettings(connection.manager);
+
     let oppCount = 0;
     for (const lead of plannedOpportunities) {
         const opp = new Opportunity();
@@ -136,20 +144,14 @@ export async function seedDatabase({ clearFirst = false }: { clearFirst?: boolea
             region: regionValues[Math.floor(Math.random() * regionValues.length)],
             headcount: Math.floor(Math.random() * 500) + 10,
         };
-        const likelihood =
-            opp.stage.status === "won" ? 1.0 : opp.stage.status === "lost" ? 0.0 : opp.stage.conversionLikelihood;
-        opp.expectedValue = opp.value * likelihood;
+        opp.expectedValue = expectedValueFor(opp.value, opp.stage, pricing);
         await connection.manager.getRepository(Opportunity).save(opp);
         oppCount++;
     }
 
     console.log(`✓ Created ${oppCount} opportunities`);
 
-    for (const stage of stages) {
-        const stageOpps = await connection.manager.getRepository(Opportunity).find({ where: { stage: { id: stage.id } } });
-        stage.expectedValue = stageOpps.reduce((sum, opp) => sum + (opp.expectedValue || 0), 0);
-        await connection.manager.getRepository(Stage).save(stage);
-    }
+    await recalculateAllStages(connection.manager, pricing);
 
     console.log("✓ Seeding complete!");
 }
