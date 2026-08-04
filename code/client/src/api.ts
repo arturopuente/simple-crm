@@ -38,7 +38,8 @@ export const queryKeys = {
     pipeline: ["pipeline"] as const,
     settings: ["settings"] as const,
     reports: ["reports"] as const,
-    monthlyReport: (monthsBack: number, monthsForward: number) => ["reports", "monthly", monthsBack, monthsForward] as const,
+    monthlyReport: (monthsBack: number, monthsForward: number, groupBy?: string) =>
+        ["reports", "monthly", monthsBack, monthsForward, groupBy ?? null] as const,
     statusReport: (status: OpportunityStatusFilter, limit: number) => ["reports", "status", status, limit] as const,
 };
 
@@ -83,11 +84,16 @@ export const usePipeline = () =>
  * than something we slice client-side because the server also computes the
  * month-over-month deltas, which depend on where the window starts.
  */
-export const useMonthlyReport = (monthsBack: number, monthsForward: number) =>
+export const useMonthlyReport = (monthsBack: number, monthsForward: number, groupBy?: string) =>
     useQuery({
-        queryKey: queryKeys.monthlyReport(monthsBack, monthsForward),
-        queryFn: () =>
-            get(`/api/reports/monthly?monthsBack=${monthsBack}&monthsForward=${monthsForward}`, data => monthlyReportSchema.parse(data)),
+        queryKey: queryKeys.monthlyReport(monthsBack, monthsForward, groupBy),
+        queryFn: () => {
+            const params = new URLSearchParams({ monthsBack: String(monthsBack), monthsForward: String(monthsForward) });
+            if (groupBy) params.set("groupBy", groupBy);
+            return get(`/api/reports/monthly?${params}`, data => monthlyReportSchema.parse(data));
+        },
+        // Keeps the previous split on screen while a regrouped fetch lands.
+        placeholderData: previous => previous,
     });
 
 /**

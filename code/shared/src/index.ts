@@ -139,24 +139,46 @@ export const pipelineReportSchema = z.object({
 });
 
 /**
- * One calendar month of the pipeline, bucketed by an opportunity's `closeDate`.
- * The deltas are precomputed server-side so every consumer reads the same numbers:
- * `deltaExpectedVsTotal` is expected minus booked value within the month, and the
- * `...VsPreviousMonth` pair compares against the month before it in the same range
- * (both 0 for the first month, which has nothing to compare against).
+ * `atRisk` is booked value minus expected value: the part of the month's pipeline
+ * the stage likelihoods do not back. It is reported as a non-negative amount rather
+ * than as an "expected vs booked" delta, because `expectedValue` is `value x
+ * likelihood` with likelihood capped at 1 — so that comparison can only ever come
+ * out negative, and dressing a mathematical certainty up as a swing reads as bad
+ * news every month. The `...VsPreviousMonth` pair are real deltas and can go either
+ * way (both 0 for the first month, which has nothing to its left to compare with).
  */
 export const monthlyStatsSchema = z.object({
     /** Calendar month as `yyyy-MM`, e.g. "2026-08". */
     month: z.string().regex(/^\d{4}-\d{2}$/),
     totalValue: z.number(),
     expectedValue: z.number(),
-    deltaExpectedVsTotal: z.number(),
+    atRisk: z.number(),
     deltaTotalVsPreviousMonth: z.number(),
     deltaExpectedVsPreviousMonth: z.number(),
     count: z.number().int(),
+    /**
+     * Present only when the report was grouped by a custom field. One entry per
+     * distinct value of that field within the month, largest first.
+     */
+    groups: z
+        .array(
+            z.object({
+                key: z.string(),
+                totalValue: z.number(),
+                expectedValue: z.number(),
+                count: z.number().int(),
+            }),
+        )
+        .optional(),
 });
 
-export const monthlyReportSchema = z.object({ months: z.array(monthlyStatsSchema) });
+export const monthlyReportSchema = z.object({
+    months: z.array(monthlyStatsSchema),
+    /** The custom field the months were split by, when one was requested. */
+    groupBy: z.string().nullish(),
+    /** Every group key present across the range, so a chart can build stable series. */
+    groupKeys: z.array(z.string()).optional(),
+});
 
 /**
  * The three buckets of opportunities that fall outside the forward-looking months.
@@ -176,7 +198,8 @@ export const statusReportSchema = z.object({
     total: z.number().int(),
     totalValue: z.number(),
     expectedValue: z.number(),
-    deltaExpectedVsTotal: z.number(),
+    /** Booked minus expected — see `monthlyStatsSchema` for why this is not a delta. */
+    atRisk: z.number(),
     hasMore: z.boolean(),
     opportunities: z.array(opportunitySchema),
 });

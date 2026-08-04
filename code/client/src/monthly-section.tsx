@@ -1,5 +1,5 @@
 import { formatCurrency, formatMonth } from "./format";
-import { DeltaCard, OpportunityList, StatCard } from "./reports-ui";
+import { AtRiskCard, DeltaCard, OpportunityList, StatCard } from "./reports-ui";
 import type { MonthlyStats, Opportunity } from "./types";
 
 /**
@@ -19,7 +19,7 @@ export const MonthlySection: React.FC<{ stats: MonthlyStats; opportunities: Oppo
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
             <StatCard label="Current value" value={formatCurrency(stats.totalValue)} tone="blue" />
             <StatCard label="Expected value" value={formatCurrency(stats.expectedValue)} tone="green" />
-            <DeltaCard label="Expected vs current" value={stats.deltaExpectedVsTotal} />
+            <AtRiskCard atRisk={stats.atRisk} totalValue={stats.totalValue} />
             <DeltaCard label="Value vs prev. month" value={stats.deltaTotalVsPreviousMonth} />
             <DeltaCard label="Expected vs prev. month" value={stats.deltaExpectedVsPreviousMonth} />
         </div>

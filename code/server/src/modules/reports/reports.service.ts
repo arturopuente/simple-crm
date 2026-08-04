@@ -1,9 +1,11 @@
 import { opportunityStatusFilterSchema, type OpportunityStatusFilter } from "@simple-crm/shared";
-import { EntityManager } from "typeorm";
+import { EntityManager, SelectQueryBuilder } from "typeorm";
 import { z } from "zod";
+import { CustomField } from "../../entity/CustomField";
 import { Lead } from "../../entity/Lead";
 import { Opportunity } from "../../entity/Opportunity";
 import { Stage, StageStatus } from "../../entity/Stage";
+import { HttpError } from "../../shared/http-error";
 import { parseOrThrow } from "../../shared/validate";
 import { listStages } from "../stages/stages.service";
 
@@ -151,20 +153,30 @@ export const summaryReport = async (manager: EntityManager): Promise<SummaryRepo
     };
 };
 
+export interface MonthlyGroup {
+    key: string;
+    totalValue: number;
+    expectedValue: number;
+    count: number;
+}
+
 /** One calendar month of the pipeline, bucketed by `closeDate`. Mirrors `monthlyStatsSchema`. */
 export interface MonthlyStats {
     /** Calendar month as `yyyy-MM`. */
     month: string;
     totalValue: number;
     expectedValue: number;
-    deltaExpectedVsTotal: number;
+    atRisk: number;
     deltaTotalVsPreviousMonth: number;
     deltaExpectedVsPreviousMonth: number;
     count: number;
+    groups?: MonthlyGroup[];
 }
 
 export interface MonthlyReport {
     months: MonthlyStats[];
+    groupBy?: string | null;
+    groupKeys?: string[];
 }
 
 /** Mirrors `statusReportSchema`, but carries entity opportunities. */
@@ -174,30 +186,43 @@ export interface StatusReport {
     total: number;
     totalValue: number;
     expectedValue: number;
-    deltaExpectedVsTotal: number;
+    atRisk: number;
     hasMore: boolean;
     opportunities: Opportunity[];
 }
 
 const MAX_MONTHS = 36;
 
+/** The bucket an opportunity falls into when its custom field has no usable value. */
+export const UNGROUPED_KEY = "Unset";
+
+/**
+ * An absent query param and an empty one (`?limit=`) both mean "use the default".
+ * The fallback has to be substituted inside the preprocess rather than with a
+ * trailing `.default()`: by the time the pipe has turned `""` into `undefined`,
+ * an outer default has already decided not to fire, and `z.coerce.number()` then
+ * sees `undefined` and fails on NaN.
+ */
+const optionalParam = <T extends z.ZodType>(schema: T, fallback: unknown) =>
+    z.preprocess(value => (value === "" || value === undefined ? fallback : value), schema);
+
+const monthCount = (label: string, fallback: number) =>
+    optionalParam(z.coerce.number().int(`${label} must be a whole number`).min(0).max(MAX_MONTHS), fallback);
+
 /**
  * Query params arrive as strings, so every field is coerced. The defaults give the
  * six forward-looking months the dashboard opens on (current month + 5).
  */
 export const monthlyReportQuerySchema = z.object({
-    monthsBack: z.coerce.number().int("monthsBack must be a whole number").min(0).max(MAX_MONTHS).default(0),
-    monthsForward: z.coerce
-        .number()
-        .int("monthsForward must be a whole number")
-        .min(0)
-        .max(MAX_MONTHS)
-        .default(5),
+    monthsBack: monthCount("monthsBack", 0),
+    monthsForward: monthCount("monthsForward", 5),
+    /** Name of an opportunity custom field to split each month by. */
+    groupBy: optionalParam(z.string().trim().min(1).optional(), undefined),
 });
 
 export const statusReportQuerySchema = z.object({
     status: opportunityStatusFilterSchema,
-    limit: z.coerce.number().int("limit must be a whole number").min(1).max(500).default(10),
+    limit: optionalParam(z.coerce.number().int("limit must be a whole number").min(1).max(500), 10),
 });
 
 /**
@@ -217,8 +242,34 @@ const monthKeyOf = (monthIndex: number): string => {
 /** Today as a `yyyy-MM-dd` calendar day in UTC — the same shape the date columns store. */
 const utcToday = (now: Date = new Date()): string => now.toISOString().slice(0, 10);
 
+/**
+ * Reads an opportunity's value for a custom field as a group key. Custom field
+ * values are free-form JSON, so anything missing, blank or non-scalar collapses
+ * into one explicit bucket rather than inventing a series per stray value.
+ */
+const groupKeyOf = (opportunity: Opportunity, field: string): string => {
+    const raw = opportunity.customFields?.[field];
+    if (raw === undefined || raw === null) return UNGROUPED_KEY;
+    if (typeof raw === "object") return UNGROUPED_KEY;
+    const key = String(raw).trim();
+    return key === "" ? UNGROUPED_KEY : key;
+};
+
+/**
+ * Confirms the requested field is really a custom field defined for opportunities,
+ * so a typo comes back as a 400 rather than silently grouping everything as unset.
+ */
+const assertGroupableField = async (manager: EntityManager, field: string): Promise<void> => {
+    const defined = await manager.find(CustomField, { where: { entity: "opportunity" } });
+    if (!defined.some(custom => custom.name === field)) {
+        const names = defined.map(custom => custom.name).join(", ") || "none defined";
+        throw HttpError.badRequest(`groupBy must be an opportunity custom field (${names})`);
+    }
+};
+
 export const monthlyReport = async (manager: EntityManager, query: unknown = {}): Promise<MonthlyReport> => {
-    const { monthsBack, monthsForward } = parseOrThrow(monthlyReportQuerySchema, query);
+    const { monthsBack, monthsForward, groupBy } = parseOrThrow(monthlyReportQuerySchema, query);
+    if (groupBy) await assertGroupableField(manager, groupBy);
 
     const current = monthIndexOf(new Date());
     const first = current - monthsBack;
@@ -226,38 +277,78 @@ export const monthlyReport = async (manager: EntityManager, query: unknown = {})
 
     const opportunities = await manager.find(Opportunity);
 
-    const buckets = new Map<number, { totalValue: number; expectedValue: number; count: number }>();
+    interface Bucket {
+        totalValue: number;
+        expectedValue: number;
+        count: number;
+        groups: Map<string, MonthlyGroup>;
+    }
+    const emptyBucket = (): Bucket => ({ totalValue: 0, expectedValue: 0, count: 0, groups: new Map() });
+
+    const buckets = new Map<number, Bucket>();
+    const groupKeys = new Set<string>();
+
     for (const opportunity of opportunities) {
         if (!opportunity.closeDate) continue;
         const index = monthIndexOf(opportunity.closeDate);
         if (index < first || index > last) continue;
 
-        const bucket = buckets.get(index) ?? { totalValue: 0, expectedValue: 0, count: 0 };
+        const bucket = buckets.get(index) ?? emptyBucket();
         bucket.totalValue += opportunity.value;
         bucket.expectedValue += opportunity.expectedValue ?? 0;
         bucket.count += 1;
+
+        if (groupBy) {
+            const key = groupKeyOf(opportunity, groupBy);
+            groupKeys.add(key);
+            const group = bucket.groups.get(key) ?? { key, totalValue: 0, expectedValue: 0, count: 0 };
+            group.totalValue += opportunity.value;
+            group.expectedValue += opportunity.expectedValue ?? 0;
+            group.count += 1;
+            bucket.groups.set(key, group);
+        }
+
         buckets.set(index, bucket);
     }
 
     const months: MonthlyStats[] = [];
     for (let index = first; index <= last; index += 1) {
-        const bucket = buckets.get(index) ?? { totalValue: 0, expectedValue: 0, count: 0 };
+        const bucket = buckets.get(index) ?? emptyBucket();
         const totalValue = round(bucket.totalValue);
         const expectedValue = round(bucket.expectedValue);
         const previous = months[months.length - 1];
 
-        months.push({
+        const stats: MonthlyStats = {
             month: monthKeyOf(index),
             totalValue,
             expectedValue,
-            deltaExpectedVsTotal: round(expectedValue - totalValue),
+            atRisk: round(Math.max(totalValue - expectedValue, 0)),
             deltaTotalVsPreviousMonth: previous ? round(totalValue - previous.totalValue) : 0,
             deltaExpectedVsPreviousMonth: previous ? round(expectedValue - previous.expectedValue) : 0,
             count: bucket.count,
-        });
+        };
+
+        if (groupBy) {
+            stats.groups = [...bucket.groups.values()]
+                .map(group => ({
+                    ...group,
+                    totalValue: round(group.totalValue),
+                    expectedValue: round(group.expectedValue),
+                }))
+                .sort((a, b) => b.totalValue - a.totalValue || a.key.localeCompare(b.key));
+        }
+
+        months.push(stats);
     }
 
-    return { months };
+    if (!groupBy) return { months };
+
+    // `Unset` sorts last so it never leads the legend.
+    const orderedKeys = [...groupKeys].sort((a, b) =>
+        a === UNGROUPED_KEY ? 1 : b === UNGROUPED_KEY ? -1 : a.localeCompare(b),
+    );
+
+    return { months, groupBy, groupKeys: orderedKeys };
 };
 
 /**
@@ -270,51 +361,73 @@ export const monthlyReport = async (manager: EntityManager, query: unknown = {})
 export const statusReport = async (manager: EntityManager, query: unknown): Promise<StatusReport> => {
     const { status, limit } = parseOrThrow(statusReportQuerySchema, query);
 
+    /** The bucket's WHERE clause, shared by the aggregate and the page query. */
+    const applyFilter = <T extends SelectQueryBuilder<Opportunity>>(builder: T): T => {
+        if (status === "undated") {
+            builder
+                .where("opportunity.closeDate IS NULL")
+                .andWhere("stage.status = :pending", { pending: "pending" });
+        } else if (status === "past") {
+            builder
+                .where("opportunity.closeDate IS NOT NULL")
+                .andWhere("opportunity.closeDate < :today", { today: utcToday() })
+                .andWhere("stage.status = :pending", { pending: "pending" });
+        } else {
+            builder.where("stage.status IN (:...closedStatuses)", { closedStatuses: ["won", "lost"] });
+        }
+        return builder;
+    };
+
+    /**
+     * Ordering runs in SQL. `closeDate` is a `yyyy-MM-dd` string column, so plain
+     * DESC sorts chronologically, and SQLite ranks NULL below every value — which
+     * under DESC lands the undated rows last, as required. Only the `closed` bucket
+     * can hold a null `closeDate`; `past` filters them out and `undated` is all
+     * nulls, so it sorts by value instead. `id` breaks ties so paging is stable.
+     */
+    const applyOrder = (builder: SelectQueryBuilder<Opportunity>): SelectQueryBuilder<Opportunity> =>
+        status === "undated"
+            ? builder.orderBy("opportunity.value", "DESC").addOrderBy("opportunity.id", "ASC")
+            : builder.orderBy("opportunity.closeDate", "DESC").addOrderBy("opportunity.id", "ASC");
+
+    // Totals come from an aggregate over every match, so the headline figures stay
+    // put as the caller pages — without pulling the whole bucket into memory.
+    const totals = await applyFilter(
+        manager
+            .createQueryBuilder(Opportunity, "opportunity")
+            .innerJoin("opportunity.stage", "stage")
+            .select("COUNT(*)", "total")
+            .addSelect("COALESCE(SUM(opportunity.value), 0)", "totalValue")
+            .addSelect("COALESCE(SUM(opportunity.expectedValue), 0)", "expectedValue"),
+    ).getRawOne<{ total: number | string; totalValue: number | string; expectedValue: number | string }>();
+
     // Eager relations are not applied to query builders, so lead and stage are
     // joined explicitly — the response has to satisfy `opportunitySchema`.
-    const builder = manager
-        .createQueryBuilder(Opportunity, "opportunity")
-        .innerJoinAndSelect("opportunity.stage", "stage")
-        .innerJoinAndSelect("opportunity.lead", "lead");
+    const opportunities = await applyOrder(
+        applyFilter(
+            manager
+                .createQueryBuilder(Opportunity, "opportunity")
+                .innerJoinAndSelect("opportunity.stage", "stage")
+                .innerJoinAndSelect("opportunity.lead", "lead"),
+        ),
+    )
+        // `limit`, not `take`: both joins are many-to-one so one opportunity is one
+        // row, and `take`'s distinct-id subquery cannot carry the `IS NULL` ordering.
+        .limit(limit)
+        .getMany();
 
-    if (status === "undated") {
-        builder.where("opportunity.closeDate IS NULL").andWhere("stage.status = :pending", {
-            pending: "pending",
-        });
-    } else if (status === "past") {
-        builder
-            .where("opportunity.closeDate IS NOT NULL")
-            .andWhere("opportunity.closeDate < :today", { today: utcToday() })
-            .andWhere("stage.status = :pending", { pending: "pending" });
-    } else {
-        builder.where("stage.status IN (:...closedStatuses)", { closedStatuses: ["won", "lost"] });
-    }
-
-    const matches = await builder.getMany();
-
-    // Sorted in memory so "nulls last" behaves identically on every driver.
-    const time = (date: Date | null) => (date ? date.getTime() : null);
-    const sorted = [...matches].sort((a, b) => {
-        if (status === "undated") return b.value - a.value || a.id - b.id;
-        const left = time(a.closeDate);
-        const right = time(b.closeDate);
-        if (left === null && right === null) return a.id - b.id;
-        if (left === null) return 1;
-        if (right === null) return -1;
-        return right - left || a.id - b.id;
-    });
-
-    const totalValue = round(sum(matches.map(o => o.value)));
-    const expectedValue = round(sum(matches.map(o => o.expectedValue ?? 0)));
+    const total = Number(totals?.total ?? 0);
+    const totalValue = round(Number(totals?.totalValue ?? 0));
+    const expectedValue = round(Number(totals?.expectedValue ?? 0));
 
     return {
         status,
         limit,
-        total: matches.length,
+        total,
         totalValue,
         expectedValue,
-        deltaExpectedVsTotal: round(expectedValue - totalValue),
-        hasMore: matches.length > limit,
-        opportunities: sorted.slice(0, limit),
+        atRisk: round(Math.max(totalValue - expectedValue, 0)),
+        hasMore: total > limit,
+        opportunities,
     };
 };

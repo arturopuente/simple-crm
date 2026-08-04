@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useStatusReport } from "./api";
 import { formatCurrency } from "./format";
-import { DeltaCard, OpportunityList, StatCard } from "./reports-ui";
+import { AtRiskCard, OpportunityList, StatCard } from "./reports-ui";
 import type { OpportunityStatusFilter } from "./types";
 import { buttonSecondary } from "./ui";
 
@@ -38,7 +38,7 @@ export const StatusSection: React.FC<{ status: OpportunityStatusFilter; title: s
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                             <StatCard label="Current value" value={formatCurrency(report.totalValue)} tone="blue" />
                             <StatCard label="Expected value" value={formatCurrency(report.expectedValue)} tone="green" />
-                            <DeltaCard label="Expected vs current" value={report.deltaExpectedVsTotal} />
+                            <AtRiskCard atRisk={report.atRisk} totalValue={report.totalValue} />
                             <StatCard label="Opportunities" value={`${report.total}`} />
                         </div>
 

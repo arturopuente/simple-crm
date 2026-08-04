@@ -184,7 +184,7 @@ describe("reports service", () => {
                     month: month.month,
                     totalValue: 0,
                     expectedValue: 0,
-                    deltaExpectedVsTotal: 0,
+                    atRisk: 0,
                     deltaTotalVsPreviousMonth: 0,
                     deltaExpectedVsPreviousMonth: 0,
                     count: 0,
@@ -215,7 +215,7 @@ describe("reports service", () => {
                 month: monthKey(0),
                 totalValue: 10_000,
                 expectedValue: 5_000,
-                deltaExpectedVsTotal: -5_000,
+                atRisk: 5_000,
                 deltaTotalVsPreviousMonth: 0,
                 deltaExpectedVsPreviousMonth: 0,
                 count: 1,
@@ -223,7 +223,7 @@ describe("reports service", () => {
             expect(report.months[1]).toMatchObject({
                 deltaTotalVsPreviousMonth: -6_000,
                 deltaExpectedVsPreviousMonth: -3_000,
-                deltaExpectedVsTotal: -2_000,
+                atRisk: 2_000,
             });
             expect(report.months[2]).toMatchObject({
                 totalValue: 0,
@@ -335,7 +335,7 @@ describe("reports service", () => {
                 total: 2,
                 totalValue: 14_000,
                 expectedValue: 7_000,
-                deltaExpectedVsTotal: -7_000,
+                atRisk: 7_000,
                 hasMore: true,
             });
             expect(report.opportunities).toHaveLength(1);
@@ -366,7 +366,7 @@ describe("reports service", () => {
                 total: 0,
                 totalValue: 0,
                 expectedValue: 0,
-                deltaExpectedVsTotal: 0,
+                atRisk: 0,
                 hasMore: false,
                 opportunities: [],
             });

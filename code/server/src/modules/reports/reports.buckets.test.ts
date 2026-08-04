@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DataSource } from "typeorm";
+import { CustomField } from "../../entity/CustomField";
 import { Opportunity } from "../../entity/Opportunity";
 import { createTestDataSource, makeLead, makeStage, seedSettings } from "../../test/fixtures";
 import { createOpportunity } from "../opportunities/opportunities.service";
@@ -115,6 +116,136 @@ describe("report buckets", () => {
         // The future-dated pending opportunity belongs to none of them.
         expect(await dataSource.manager.count(Opportunity)).toBe(5);
         expect(flat).toHaveLength(4);
+    });
+
+    describe("grouping by a custom field", () => {
+        const defineRegionField = async () => {
+            await dataSource.manager.save(
+                Object.assign(new CustomField(), {
+                    name: "region",
+                    label: "Region",
+                    entity: "opportunity",
+                    type: "text",
+                }),
+            );
+        };
+
+        it("splits a month by the custom field's value", async () => {
+            await defineRegionField();
+            const lead = await makeLead(dataSource);
+            const stage = await makeStage(dataSource, { conversionLikelihood: 0.5 });
+            const closeDate = firstDayOf(1);
+
+            await createOpportunity(dataSource, {
+                leadId: lead.id,
+                stageId: stage.id,
+                value: 10_000,
+                closeDate,
+                customFields: { region: "EMEA" },
+            });
+            await createOpportunity(dataSource, {
+                leadId: lead.id,
+                stageId: stage.id,
+                value: 30_000,
+                closeDate,
+                customFields: { region: "NA" },
+            });
+            await createOpportunity(dataSource, {
+                leadId: lead.id,
+                stageId: stage.id,
+                value: 5_000,
+                closeDate,
+                customFields: { region: "NA" },
+            });
+
+            const report = await monthlyReport(dataSource.manager, { groupBy: "region" });
+            const target = report.months.find(month => month.month === monthKey(1))!;
+
+            expect(report.groupBy).toBe("region");
+            expect(report.groupKeys).toEqual(["EMEA", "NA"]);
+            // Largest first.
+            expect(target.groups).toEqual([
+                { key: "NA", totalValue: 35_000, expectedValue: 17_500, count: 2 },
+                { key: "EMEA", totalValue: 10_000, expectedValue: 5_000, count: 1 },
+            ]);
+            // The group totals reconcile with the month's own totals.
+            expect(target.groups!.reduce((total, group) => total + group.totalValue, 0)).toBe(
+                target.totalValue,
+            );
+        });
+
+        it("collects blank and missing values into one bucket, sorted last", async () => {
+            await defineRegionField();
+            const lead = await makeLead(dataSource);
+            const stage = await makeStage(dataSource);
+            const closeDate = firstDayOf(1);
+
+            await createOpportunity(dataSource, { leadId: lead.id, stageId: stage.id, value: 1_000, closeDate });
+            await createOpportunity(dataSource, {
+                leadId: lead.id,
+                stageId: stage.id,
+                value: 2_000,
+                closeDate,
+                customFields: { region: "   " },
+            });
+            await createOpportunity(dataSource, {
+                leadId: lead.id,
+                stageId: stage.id,
+                value: 3_000,
+                closeDate,
+                customFields: { region: "APAC" },
+            });
+
+            const report = await monthlyReport(dataSource.manager, { groupBy: "region" });
+            const target = report.months.find(month => month.month === monthKey(1))!;
+
+            expect(report.groupKeys).toEqual(["APAC", "Unset"]);
+            expect(target.groups).toContainEqual({
+                key: "Unset",
+                totalValue: 3_000,
+                expectedValue: 1_500,
+                count: 2,
+            });
+        });
+
+        it("omits groups entirely when no grouping was asked for", async () => {
+            const report = await monthlyReport(dataSource.manager, {});
+            expect(report.groupBy).toBeUndefined();
+            expect(report.months.every(month => month.groups === undefined)).toBe(true);
+        });
+
+        it("rejects a field that is not an opportunity custom field", async () => {
+            await defineRegionField();
+            await expect(monthlyReport(dataSource.manager, { groupBy: "nope" })).rejects.toMatchObject({
+                status: 400,
+            });
+        });
+    });
+
+    it("treats an empty limit as the default rather than rejecting it", async () => {
+        const lead = await makeLead(dataSource);
+        const stage = await makeStage(dataSource);
+        for (let index = 0; index < 12; index++) {
+            await createOpportunity(dataSource, { leadId: lead.id, stageId: stage.id, value: 1_000 });
+        }
+
+        const report = await statusReport(dataSource.manager, { status: "undated", limit: "" });
+
+        expect(report.limit).toBe(10);
+        expect(report.opportunities).toHaveLength(10);
+        expect(report.total).toBe(12);
+    });
+
+    it("reports at risk as booked minus expected, never negative", async () => {
+        const lead = await makeLead(dataSource);
+        const stage = await makeStage(dataSource, { conversionLikelihood: 0.25 });
+        await createOpportunity(dataSource, { leadId: lead.id, stageId: stage.id, value: 10_000 });
+
+        const report = await statusReport(dataSource.manager, { status: "undated" });
+
+        expect(report.totalValue).toBe(10_000);
+        expect(report.expectedValue).toBe(2_500);
+        expect(report.atRisk).toBe(7_500);
     });
 
     it("reports totals over all matches while capping the page", async () => {

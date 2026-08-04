@@ -37,6 +37,24 @@ export const DeltaCard: React.FC<{ label: string; value: number }> = ({ label, v
     );
 };
 
+/**
+ * Booked value the stage likelihoods do not back. Deliberately *not* a DeltaCard:
+ * expected value is `value x likelihood` with likelihood capped at 1, so comparing
+ * it against booked value can only ever come out negative. Showing that in red
+ * flagged a mathematical certainty as bad news every month. It reads as a plain
+ * amount plus its share of the month, which is the part that actually varies.
+ */
+export const AtRiskCard: React.FC<{ atRisk: number; totalValue: number }> = ({ atRisk, totalValue }) => {
+    const share = totalValue > 0 ? Math.round((atRisk / totalValue) * 100) : 0;
+    return (
+        <div className="p-3 rounded border border-amber-200 bg-amber-50">
+            <p className="text-sm text-gray-600">At risk</p>
+            <p className="text-lg font-bold font-mono text-gray-900">{formatCurrency(atRisk)}</p>
+            <p className="text-xs text-gray-600">{share}% of booked value</p>
+        </div>
+    );
+};
+
 /** How "hot" an opportunity is, as a badge. */
 export const HeatBadge: React.FC<{ opportunity: Opportunity }> = ({ opportunity }) => {
     const { label, className } = opportunityHeat(opportunity);

@@ -1,10 +1,11 @@
-import { useMemo } from "react";
-import { useMonthlyReport, useOpportunities } from "./api";
+import { useMemo, useState } from "react";
+import { useCustomFields, useMonthlyReport, useOpportunities } from "./api";
 import { toMonthKey } from "./format";
 import { MonthlySection } from "./monthly-section";
-import { ActualVsExpectedChart, PipelineGrowthChart } from "./reports-charts";
+import { ActualVsExpectedChart, PipelineGroupTotals, PipelineGrowthChart } from "./reports-charts";
 import { StatusSection } from "./status-section";
 import type { Opportunity } from "./types";
+
 
 /** Three back plus eight ahead plus the current month is exactly twelve bars. */
 const GROWTH_WINDOW = { back: 3, forward: 8 };
@@ -48,7 +49,11 @@ const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title
 );
 
 export const Reports: React.FC = () => {
-    const growth = useMonthlyReport(GROWTH_WINDOW.back, GROWTH_WINDOW.forward);
+    // Empty string means "no split"; the hook omits the param entirely.
+    const [groupBy, setGroupBy] = useState("");
+    const { data: groupableFields = [] } = useCustomFields("opportunity");
+
+    const growth = useMonthlyReport(GROWTH_WINDOW.back, GROWTH_WINDOW.forward, groupBy || undefined);
     const history = useMonthlyReport(HISTORY_WINDOW.back, HISTORY_WINDOW.forward);
     const upcoming = useMonthlyReport(SECTION_WINDOW.back, SECTION_WINDOW.forward);
     const { data: opportunities, isPending: opportunitiesPending, error: opportunitiesError } = useOpportunities();
@@ -59,13 +64,44 @@ export const Reports: React.FC = () => {
         <div className="space-y-10">
             <h2 className="text-2xl font-bold">Reports</h2>
 
+            {groupableFields.length > 0 && (
+                <div className="flex items-center gap-2">
+                    <label htmlFor="groupBy" className="text-sm font-medium whitespace-nowrap">
+                        Split the forecast by
+                    </label>
+                    <select
+                        id="groupBy"
+                        value={groupBy}
+                        onChange={event => setGroupBy(event.target.value)}
+                        // Not `inputClass`: its `w-full` would stretch the control across the page.
+                        className="p-2 border border-gray-300 rounded bg-white"
+                    >
+                        <option value="">Expected vs at risk</option>
+                        {groupableFields.map(field => (
+                            <option key={field.id} value={field.name}>
+                                {field.label}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+            )}
+
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
                 {growth.error ? (
                     <p className="text-red-500">{growth.error.message}</p>
                 ) : growth.isPending ? (
                     <p className="text-gray-500">Loading pipeline growth...</p>
                 ) : (
-                    <PipelineGrowthChart months={growth.data.months} />
+                    <div className="space-y-3">
+                        <PipelineGrowthChart
+                            months={growth.data.months}
+                            groupKeys={growth.data.groupKeys}
+                            groupLabel={groupableFields.find(field => field.name === growth.data.groupBy)?.label ?? growth.data.groupBy ?? undefined}
+                        />
+                        {growth.data.groupKeys?.length ? (
+                            <PipelineGroupTotals months={growth.data.months} groupKeys={growth.data.groupKeys} />
+                        ) : null}
+                    </div>
                 )}
 
                 {history.error ? (
